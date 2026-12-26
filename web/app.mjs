@@ -1,87 +1,265 @@
-import { sampleState, upsert, remove, changeIssue, search, loadState, persist } from './model.mjs';
+import { version, sampleState, upsert, remove, issueBook, returnBook, search, loadState, persist,
+  localDay, offsetDay, loanStatus, borrowerName, activeLoans, studentLoans, summary } from './model.mjs';
+
 const $=id=>document.getElementById(id);
-const status=message=>{$('status').textContent=message;};
-let state, fault=false;
-try{state=loadState(localStorage);}catch(error){state=sampleState();fault=true;status('Saved demo data could not be read. Reset demo data to continue.');}
-let kind='students', editId=null, confirmed=null;
-const fields={
-  students:[['id','Student ID','text',true,24],['name','Name','text',true,100],['roll','Roll number','number',true],['section','Section (A-Z)','text',true,1],['phone','Phone (optional; use sample data only)','tel',false,24]],
-  books:[['id','Book ID','number',true],['title','Title','text',true,100],['author','Author','text',true,100]]
-};
-function button(label,fn,extra='') {
-  const b=document.createElement('button');b.type='button';b.className='small '+extra;b.textContent=label;b.addEventListener('click',fn);b.disabled=fault;return b;
+let state,fault=false;
+let today=localDay(), view='overview', editId=null, editKind=null, confirmed=null;
+const views=['overview','students','library'];
+const text=(element,value)=>{element.textContent=String(value);return element;};
+const status=(message,error=false)=>{text($('status'),message);$('status').classList.toggle('error',error);};
+try{state=loadState(localStorage);}catch(error){
+  state={version,students:[],books:[]};fault=true;
+  status('Saved demo records could not be read. They have not been overwritten. Reset demo data only if you want to replace them.',true);
+}
+function node(tag,className,value) {const el=document.createElement(tag);if(className)el.className=className;if(value!==undefined)text(el,value);return el;}
+function button(label,fn,className='row-button',disabled=false,reason=''){
+  const b=node('button',className,label);b.type='button';b.disabled=disabled;b.addEventListener('click',fn);
+  if(reason)b.title=reason;return b;
+}
+function cell(row,label,content,cls=''){
+  const td=node('td',cls);td.dataset.label=label;
+  if(content instanceof Node)td.append(content);else text(td,content);
+  row.append(td);return td;
+}
+function titleCell(value,meta){
+  const wrap=node('div');wrap.append(node('span','cell-title',value),node('span','cell-meta',meta));return wrap;
+}
+const formatDate=value=>new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(value+'T00:00:00Z'));
+function dueNode(book){
+  if(!book.loan)return node('span','cell-muted','—');
+  if(!book.loan.dueDate)return node('span','cell-muted','Not recorded');
+  const time=node('time','due '+loanStatus(book,today),formatDate(book.loan.dueDate));
+  time.dateTime=book.loan.dueDate;return time;
+}
+function badge(book) {
+  const kind=loanStatus(book,today);
+  return node('span','badge '+kind,kind==='available'?'Available':kind==='overdue'?'Overdue':'Checked out');
+}
+function borrowerNode(book){
+  if(!book.loan)return node('span','cell-muted','—');
+  if(book.loan.legacy)return titleCell('Unknown borrower','Earlier demo record');
+  const s=state.students.find(x=>x.id===book.loan.studentId);
+  return s?titleCell(s.name,s.id):node('span','cell-muted','Unknown borrower');
 }
 function update(next,message) {
-  if(fault) throw Error('Reset demo data first.');
-  try{persist(localStorage,next);}catch(error){throw Error('Browser storage is unavailable; no changes were saved.');}
+  if(fault)throw Error('Reset demo data first.');
+  try{persist(localStorage,next);}catch(error){throw Error('Browser storage is unavailable. No changes were saved.');}
   state=next;render();status(message);
 }
-function confirmAction(message,action) {
-  $('confirmMessage').textContent=message;confirmed=action;$('confirm').returnValue='cancel';$('confirm').showModal();
+function guard(action){try{action();}catch(error){status(error.message,true);}}
+function confirmAction(title,message,label,action,danger=true) {
+  text($('confirmTitle'),title);text($('confirmMessage'),message);text($('confirmAction'),label);
+  $('confirmAction').className=danger?'danger':'primary';
+  confirmed=action;$('confirm').returnValue='cancel';$('confirm').showModal();
 }
-$('confirm').addEventListener('close',()=>{if($('confirm').returnValue==='yes'&&confirmed){try{confirmed();}catch(error){status(error.message);}}confirmed=null;});
-function addCell(row,value) {const td=document.createElement('td');td.textContent=String(value);row.append(td);return td;}
-function render() {
-  $('studentCount').textContent=state.students.length;
-  $('bookCount').textContent=state.books.length;
-  $('availableCount').textContent=state.books.filter(x=>!x.issued).length;
-  $('issuedCount').textContent=state.books.filter(x=>x.issued).length;
-  $('studentsTab').setAttribute('aria-pressed',String(kind==='students'));
-  $('booksTab').setAttribute('aria-pressed',String(kind==='books'));
-  $('title').textContent=kind==='students'?'Students':'Library';
-  $('subtitle').textContent=kind==='students'?'Manage student details by ID.':'Manage books and issue or return them.';
-  $('add').textContent=kind==='students'?'Add student':'Add book';$('add').disabled=fault;
-  const titles=kind==='students'?['ID','Name','Roll','Section','Phone','Actions']:['ID','Title','Author','Status','Actions'];
-  const hr=document.createElement('tr');
-  for(const title of titles){const th=document.createElement('th');th.scope='col';th.textContent=title;hr.append(th);}
-  $('headers').replaceChildren(hr);
-  const matches=search(state,kind,$('search').value).sort((a,b)=>String(a.id).localeCompare(String(b.id),undefined,{numeric:true}));
-  $('rows').replaceChildren();$('empty').hidden=matches.length>0;
+$('confirm').addEventListener('close',()=>{
+  const action=confirmed;confirmed=null;
+  if($('confirm').returnValue==='yes'&&action)guard(action);
+});
+function returnAction(book) {
+  confirmAction('Return book','Return “'+book.title+'”'+(book.loan?.legacy?'':' from '+borrowerName(state,book))+' to the available catalog?','Return book',
+    ()=>update(returnBook(state,book.id),'Book returned: '+book.title+'.'),false);
+}
+function deleteAction(kind,item) {
+  confirmAction('Delete record','Delete “'+(item.name||item.title)+'”? This removes the local record.','Delete record',
+    ()=>update(remove(state,kind,item.id),'Record deleted.'));
+}
+function option(select,value,label) {const el=node('option','',label);el.value=String(value);select.append(el);return el;}
+function options(select,items,defaultValue='all') {
+  const previous=select.value||defaultValue;
+  select.replaceChildren();for(const [value,label] of items)option(select,value,label);
+  select.value=items.some(([v])=>String(v)===previous)?previous:defaultValue;
+}
+function sortedStudents(){return [...state.students].sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id,undefined,{numeric:true}));}
+function renderOverview(){
+  const totals=summary(state,today),loans=activeLoans(state);
+  text($('studentCount'),totals.students);text($('bookCount'),totals.books);text($('availableCount'),totals.available);
+  text($('issuedCount'),totals.onLoan);text($('overdueCount'),totals.overdue);
+  text($('overdueHint'),totals.overdue?'Awaiting return':'No overdue books');
+  $('overdueMetric').classList.toggle('needs-attention',totals.overdue>0);
+  text($('inventoryRatio'),totals.available+' / '+totals.books);
+  const pct=totals.books?Math.round(100*totals.available/totals.books):0;
+  $('inventoryBar').style.width=pct+'%';$('inventoryProgress').setAttribute('aria-valuenow',String(pct));
+  $('overviewRows').replaceChildren();$('overviewEmpty').hidden=loans.length!==0;
+  $('overviewRows').closest('.table-wrap').hidden=loans.length===0;
+  for(const book of loans.slice(0,6)){
+    const row=node('tr');cell(row,'Book',titleCell(book.title,book.author));
+    cell(row,'Borrower',borrowerNode(book));const td=cell(row,'Due date',dueNode(book));td.append(badge(book));
+    cell(row,'Action',button('Return',()=>returnAction(book),'row-button prominent',fault));
+    $('overviewRows').append(row);
+  }
+  for(const el of document.querySelectorAll('.quick-buttons button'))el.disabled=fault;
+}
+function emptyModule(prefix,all,filtered,kind){
+  const empty=$(prefix+'Empty');empty.hidden=filtered.length>0;
+  $(prefix+'Rows').closest('.table-wrap').hidden=filtered.length===0;
+  const action=$(prefix+'EmptyAction');
+  if(!all.length){
+    text($(prefix+'EmptyTitle'),kind==='students'?'No students yet':'No books yet');
+    text($(prefix+'EmptyText'),kind==='students'?'Create the first student record to start the directory.':'Add a book to begin the catalog.');
+    text(action,kind==='students'?'Add student':'Add book');action.onclick=()=>openRecord(kind);action.disabled=fault;
+  }else{
+    text($(prefix+'EmptyTitle'),'No matching records');
+    text($(prefix+'EmptyText'),'Try clearing the search or choosing different filters.');
+    text(action,'Clear filters');action.onclick=kind==='students'?clearStudents:clearBooks;action.disabled=false;
+  }
+}
+function renderStudents() {
+  const sections=[...new Set(state.students.map(x=>x.section))].sort();
+  options($('sectionFilter'),[['all','All sections'],...sections.map(s=>[s,'Section '+s])]);
+  const section=$('sectionFilter').value,loanFilter=$('studentLoanFilter').value;
+  const matches=search(state,'students',$('studentSearch').value)
+    .filter(x=>(section==='all'||x.section===section)&&
+       (loanFilter==='all'||(studentLoans(state,x.id).length>0)===(loanFilter==='active')))
+    .sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id,undefined,{numeric:true}));
+  text($('studentResults'),matches.length+' of '+state.students.length+' students');
+  $('studentRows').replaceChildren();
   for(const item of matches){
-    const row=document.createElement('tr');addCell(row,item.id);
-    if(kind==='students'){addCell(row,item.name);addCell(row,item.roll);addCell(row,item.section);addCell(row,item.phone||'—');}
-    else {
-      addCell(row,item.title);addCell(row,item.author);
-      const td=addCell(row,''),badge=document.createElement('span');
-      badge.className='badge'+(item.issued?' issued':'');badge.textContent=item.issued?'Issued':'Available';td.append(badge);
-    }
-    const cell=addCell(row,''),container=document.createElement('div');container.className='row-actions';
-    const currentKind=kind;
-    container.append(button('Edit',()=>openForm(item)));
-    if(kind==='books')container.append(button(item.issued?'Return':'Issue',()=>{try{update(changeIssue(state,item.id,!item.issued),item.issued?'Book returned.':'Book issued.');}catch(error){status(error.message);}}));
-    const del=button('Delete',()=>confirmAction('Delete '+(item.name||item.title)+'?',()=>update(remove(state,currentKind,item.id),'Record deleted.')),'delete');
-    if(kind==='books'&&item.issued){del.disabled=true;del.title='Return the book before deleting';}
-    container.append(del);cell.append(container);$('rows').append(row);
+    const row=node('tr'),loans=studentLoans(state,item.id);cell(row,'Student',titleCell(item.name,item.id));
+    cell(row,'Roll no.',item.roll);cell(row,'Section',item.section);cell(row,'Contact',item.phone||'—','cell-muted');
+    cell(row,'Active loans',loans.length?button(String(loans.length)+' active',()=>goLibrary('checked-out',item.id),'loan-count'):node('span','cell-muted','None'));
+    const actions=node('div','row-actions');
+    actions.append(button('Edit',()=>openRecord('students',item),'row-button',fault));
+    const del=button('Delete',()=>deleteAction('students',item),'row-button delete',fault||loans.length>0,loans.length?'Return active loans first.':'');
+    actions.append(del);const td=cell(row,'Actions',actions);
+    if(loans.length)td.append(node('div','muted-note','Return loans before deleting.'));
+    $('studentRows').append(row);
   }
+  emptyModule('student',state.students,matches,'students');
 }
-function openForm(item=null) {
-  editId=item?.id??null;
-  $('formTitle').textContent=(item?'Edit ':'Add ')+(kind==='students'?'student':'book');
-  $('error').textContent='';$('fields').replaceChildren();
-  for(const [key,label,type,required,max] of fields[kind]){
-    const div=document.createElement('div');div.className='field';
-    const l=document.createElement('label');l.htmlFor='field-'+key;l.textContent=label;
-    const input=document.createElement('input');input.id='field-'+key;input.name=key;input.type=type;input.required=required;
-    if(max)input.maxLength=max;
-    if(type==='number'){input.min='1';input.max='2147483647';input.step='1';}
-    input.value=item?.[key]??'';
-    if(item&&key==='id')input.readOnly=true;
-    if(key==='phone')input.autocomplete='off';
-    div.append(l,input);$('fields').append(div);
+function renderLibrary() {
+  const students=sortedStudents();
+  const borrowers=[['all','All borrowers'],...students.map(s=>['student:'+s.id,s.name+' ('+s.id+')'])];
+  if(state.books.some(b=>b.loan?.legacy))borrowers.push(['legacy','Unknown borrower']);
+  options($('borrowerFilter'),borrowers);
+  const filter=$('bookStatusFilter').value,borrower=$('borrowerFilter').value;
+  const matches=search(state,'books',$('bookSearch').value).filter(book=>{
+    if(filter==='available'&&book.loan)return false;
+    if(filter==='checked-out'&&!book.loan)return false;
+    if(filter==='overdue'&&loanStatus(book,today)!=='overdue')return false;
+    if(borrower==='legacy')return Boolean(book.loan?.legacy);
+    if(borrower!=='all'&&book.loan?.studentId!==borrower.slice(8))return false;
+    return true;
+  }).sort((a,b)=>a.title.localeCompare(b.title)||a.id-b.id);
+  text($('bookResults'),matches.length+' of '+state.books.length+' books');
+  $('bookRows').replaceChildren();
+  for(const book of matches){
+    const row=node('tr');cell(row,'Book',titleCell(book.title,'#'+book.id+' · '+book.author));
+    cell(row,'Status',badge(book));cell(row,'Borrower',borrowerNode(book));cell(row,'Due date',dueNode(book));
+    const actions=node('div','row-actions');
+    actions.append(button(book.loan?'Return':'Issue',()=>book.loan?returnAction(book):openLoan(book.id),'row-button prominent',fault));
+    actions.append(button('Edit',()=>openRecord('books',book),'row-button',fault));
+    actions.append(button('Delete',()=>deleteAction('books',book),'row-button delete',fault||Boolean(book.loan),book.loan?'Return the book before deleting.':''));
+    const td=cell(row,'Actions',actions);if(book.loan)td.append(node('div','muted-note','Return before deleting.'));
+    $('bookRows').append(row);
   }
-  $('dialog').showModal();
+  emptyModule('book',state.books,matches,'books');
+}
+function render() {renderOverview();renderStudents();renderLibrary();}
+function clearStudents(){ $('studentSearch').value='';$('sectionFilter').value='all';$('studentLoanFilter').value='all';renderStudents();}
+function clearBooks(){ $('bookSearch').value='';$('bookStatusFilter').value='all';$('borrowerFilter').value='all';renderLibrary();}
+function go(viewName){
+  if(location.hash!=='#'+viewName)location.hash=viewName;else route();
+}
+function goLibrary(filter='all',student='all'){
+  clearBooks();$('bookStatusFilter').value=filter;
+  $('borrowerFilter').value=student==='all'?'all':'student:'+student;renderLibrary();go('library');
+}
+function pageButton(label,action,style='primary'){
+  return button(label,()=>handle(action),style,fault);
+}
+function route(){
+  const next=location.hash.slice(1);view=views.includes(next)?next:'overview';
+  const title={overview:'Overview',students:'Students',library:'Library'}[view];
+  const desc={overview:'Manage students and school library records in one place.',students:'Maintain the student directory and see current borrowing activity.',library:'Manage the catalog, issue books and monitor due dates.'}[view];
+  text($('pageTitle'),title);text($('pageDescription'),desc);document.title=title+' | School Manager';
+  for(const v of views){$(v+'View').hidden=v!==view;const link=document.querySelector('[data-nav="'+v+'"]');if(v===view)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');}
+  $('pageActions').replaceChildren();
+  if(view==='overview')$('pageActions').append(pageButton('Issue book','issue'));
+  if(view==='students')$('pageActions').append(pageButton('Add student','new-student'));
+  if(view==='library')$('pageActions').append(pageButton('Add book','new-book','secondary'),pageButton('Issue book','issue'));
+  render();
+}
+function handle(action){
+  if(action==='students'){clearStudents();go('students');}
+  else if(action==='library')goLibrary();
+  else if(action==='loans')goLibrary('checked-out');
+  else if(action==='overdue')goLibrary('overdue');
+  else if(action==='new-student')openRecord('students');
+  else if(action==='new-book')openRecord('books');
+  else if(action==='issue')openLoan();
+}
+document.addEventListener('click',event=>{const action=event.target.closest('[data-action]');if(action&&!action.disabled)handle(action.dataset.action);});
+window.addEventListener('hashchange',route);
+const fields={
+ students:[['id','Student ID','text',true,24],['name','Name','text',true,100],['roll','Roll number','number',true],['section','Section (A-Z)','text',true,1],['phone','Contact number (optional)','tel',false,24]],
+ books:[['id','Book ID','number',true],['title','Title','text',true,100],['author','Author','text',true,100]]
+};
+function suggestedId(kind) {
+  const used=new Set(state[kind].map(x=>x.id));
+  for(let n=1;n<=state[kind].length+1;n++){const id=kind==='students'?'s'+n:n;if(!used.has(id))return String(id);}
+}
+function openRecord(kind,item=null){
+  if(fault)return;
+  editKind=kind;editId=item?.id??null;
+  text($('formTitle'),(item?'Edit ':'Add ')+(kind==='students'?'student':'book'));
+  text($('formDescription'),kind==='students'?'Use a unique student ID and section roll number.':'Use a unique catalog ID for each book.');
+  text($('saveRecord'),item?'Save changes':kind==='students'?'Add student':'Add book');
+  text($('error'),'');$('fields').replaceChildren();
+  for(const [key,label,type,required,max] of fields[kind]){
+    const l=node('label');l.htmlFor='field-'+key;l.append(node('span','',label));
+    const input=node('input');input.id='field-'+key;input.name=key;input.type=type;input.required=required;
+    if(max)input.maxLength=max;if(type==='number'){input.min='1';input.max='2147483647';input.step='1';}
+    input.value=item?.[key]??(key==='id'?suggestedId(kind):'');
+    if(item&&key==='id')input.readOnly=true;
+    if(key==='phone'){input.autocomplete='off';l.append(input,node('small','field-hint','Use fictional contact numbers only.'));}
+    else l.append(input);
+    $('fields').append(l);
+  }
+  $('recordDialog').showModal();
+  const first=$('fields').querySelector('input:not([readonly])');if(first)first.focus();
 }
 $('recordForm').addEventListener('submit',event=>{
   event.preventDefault();
-  try{const raw=Object.fromEntries(new FormData(event.currentTarget));update(upsert(state,kind,raw,editId),'Record saved.');$('dialog').close();}
-  catch(error){$('error').textContent=error.message;}
+  try {
+    const raw=Object.fromEntries(new FormData(event.currentTarget));
+    update(upsert(state,editKind,raw,editId),(editKind==='students'?'Student':'Book')+' saved.');
+    $('recordDialog').close();
+  }catch(error){text($('error'),error.message);}
 });
-$('cancel').addEventListener('click',()=>$('dialog').close());
-$('add').addEventListener('click',()=>openForm());
-$('search').addEventListener('input',render);
-$('studentsTab').addEventListener('click',()=>{kind='students';$('search').value='';render();});
-$('booksTab').addEventListener('click',()=>{kind='books';$('search').value='';render();});
-$('reset').addEventListener('click',()=>confirmAction('Replace the local demo records with the original sample data?',()=>{
-  const next=sampleState();persist(localStorage,next);fault=false;state=next;$('search').value='';render();status('Sample data restored.');
+for(const id of ['cancel','cancelIcon'])$(id).addEventListener('click',()=>$('recordDialog').close());
+function openLoan(id=null) {
+  if(fault)return;
+  const books=state.books.filter(x=>!x.loan).sort((a,b)=>a.title.localeCompare(b.title));
+  $('loanBook').replaceChildren();option($('loanBook'),'','Select a book');
+  for(const book of books)option($('loanBook'),book.id,book.title+' (#'+book.id+')');
+  if(id!==null&&books.some(b=>b.id===id))$('loanBook').value=String(id);
+  else $('loanBook').value='';
+  $('loanStudent').replaceChildren();option($('loanStudent'),'','Select a student');
+  for(const s of sortedStudents())option($('loanStudent'),s.id,s.name+' ('+s.id+')');
+  $('loanStudent').value='';
+  today=localDay();$('loanDueDate').min=today;$('loanDueDate').value=offsetDay(today,14);
+  text($('loanError'),!books.length?'No available books. Return a loan or add a book first.':!state.students.length?'Add a student before issuing books.':'');
+  $('saveLoan').disabled=!books.length||!state.students.length;
+  $('loanDialog').showModal();(id!==null?$('loanStudent'):$('loanBook')).focus();
+}
+$('loanForm').addEventListener('submit',event=>{
+  event.preventDefault();
+  try{
+    const id=Number($('loanBook').value),book=state.books.find(b=>b.id===id);
+    update(issueBook(state,id,$('loanStudent').value,$('loanDueDate').value,localDay()),'Book issued: '+book.title+'.');
+    $('loanDialog').close();
+  }catch(error){text($('loanError'),error.message);}
+});
+for(const id of ['cancelLoan','closeLoan'])$(id).addEventListener('click',()=>$('loanDialog').close());
+for(const id of ['studentSearch','sectionFilter','studentLoanFilter'])$(id).addEventListener(id==='studentSearch'?'input':'change',renderStudents);
+for(const id of ['bookSearch','bookStatusFilter','borrowerFilter'])$(id).addEventListener(id==='bookSearch'?'input':'change',renderLibrary);
+$('clearStudents').addEventListener('click',clearStudents);$('clearBooks').addEventListener('click',clearBooks);
+$('reset').addEventListener('click',()=>confirmAction('Reset demo data','Replace your local demo records and loans with the fictional sample records?','Reset demo data',()=>{
+  const next=sampleState();
+  try{persist(localStorage,next);}catch(error){throw Error('Browser storage is unavailable. No records were replaced.');}
+  state=next;fault=false;clearStudents();clearBooks();route();status('Sample records restored.');
 }));
-render();
+function refreshDate(){const day=localDay();if(day!==today){today=day;render();}}
+window.addEventListener('focus',refreshDate);setInterval(refreshDate,60000);
+route();

@@ -2,26 +2,101 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Interactive student and library management demo">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Student directory and library circulation demo">
 <title>School Manager</title>
 <link rel="stylesheet" href="./styles.css">
 <script type="module" src="./app.mjs"></script>
 </head>
 <body>
-<header class="header"><div><p class="eyebrow">SCHOOL MANAGER</p><h1>Student &amp; Library Records</h1><p class="sub">A practical record-management workspace.</p></div><a href="https://github.com/prathmesh-pm7/School" target="_blank" rel="noopener noreferrer">View C++ source</a></header>
-<main>
-<div class="notice"><strong>Demo workspace.</strong> Sample data is stored in this browser only. Do not enter real student information. The native C++ application is available in the repository.</div>
-<section class="stats" aria-label="Record totals"><article><span>Students</span><strong id="studentCount">0</strong></article><article><span>Books</span><strong id="bookCount">0</strong></article><article><span>Available</span><strong id="availableCount">0</strong></article><article><span>Issued</span><strong id="issuedCount">0</strong></article></section>
-<section class="panel">
-<nav class="tabs" aria-label="Record type"><button type="button" id="studentsTab" aria-pressed="true">Students</button><button type="button" id="booksTab" aria-pressed="false">Library</button></nav>
-<div class="toolbar"><div><h2 id="title">Students</h2><p id="subtitle">Manage student details by ID.</p></div><div class="actions"><label class="sr-only" for="search">Search records</label><input type="search" id="search" placeholder="Search records"><button id="add" class="primary" type="button">Add student</button></div></div>
-<div class="table-wrap"><table><thead id="headers"></thead><tbody id="rows"></tbody></table></div><p id="empty" hidden>No matching records.</p>
-</section>
-<p id="status" role="status" aria-live="polite"></p>
-<footer><span>Learning project by Prathmesh Masurkar</span><button type="button" id="reset" class="plain">Reset demo data</button></footer>
-</main>
-<dialog id="dialog" aria-labelledby="formTitle"><form id="recordForm"><h2 id="formTitle">Add student</h2><div id="fields"></div><p id="error" role="alert"></p><div class="form-actions"><button id="cancel" type="button">Cancel</button><button class="primary" type="submit">Save</button></div></form></dialog>
-<dialog id="confirm" aria-labelledby="confirmTitle"><form method="dialog"><h2 id="confirmTitle">Confirm action</h2><p id="confirmMessage"></p><div class="form-actions"><button value="cancel">Cancel</button><button id="confirmAction" class="danger" value="yes">Confirm</button></div></form></dialog>
+<a class="skip" href="#main">Skip to main content</a>
+<div class="workspace">
+  <aside class="sidebar">
+    <a class="brand" href="#overview" aria-label="School Manager home">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 9 9-5 9 5-9 5-9-5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M6 11v6c4 3 8 3 12 0v-6M21 9v8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      <span>School Manager</span>
+    </a>
+    <nav aria-label="Workspace navigation">
+      <a href="#overview" data-nav="overview" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Overview</a>
+      <a href="#students" data-nav="students"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 4a3 3 0 0 1 0 6M21 20v-2a6 6 0 0 0-3-5"/></svg>Students</a>
+      <a href="#library" data-nav="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h5v16H4zM11 4h4v16h-4zM16 5l4-1 3 15-4 1z"/></svg>Library</a>
+    </nav>
+    <div class="sidebar-bottom">
+      <a href="https://github.com/prathmesh-pm7/School" target="_blank" rel="noopener noreferrer">Source code <span aria-hidden="true">↗</span></a>
+      <button type="button" id="reset" class="plain">Reset demo data</button>
+    </div>
+  </aside>
+  <main id="main" class="main">
+    <header class="page-header">
+      <div><h1 id="pageTitle" tabindex="-1">Overview</h1><p id="pageDescription">Manage students and school library records in one place.</p></div>
+      <div id="pageActions" class="page-actions"></div>
+    </header>
+    <p class="demo-notice"><strong>Demo workspace.</strong> Use fictional records only. Your changes stay in this browser; no school database is connected.</p>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <section id="overviewView" aria-labelledby="pageTitle">
+      <div class="metrics" aria-label="Workspace summary">
+        <button type="button" id="studentMetric" class="metric" data-action="students"><span>Students</span><strong id="studentCount">0</strong><small>View directory <span aria-hidden="true">→</span></small></button>
+        <button type="button" class="metric" data-action="library"><span>Books</span><strong id="bookCount">0</strong><small><span id="availableCount">0</span> available</small></button>
+        <button type="button" class="metric" data-action="loans"><span>Checked out</span><strong id="issuedCount">0</strong><small>View active loans <span aria-hidden="true">→</span></small></button>
+        <button type="button" class="metric" data-action="overdue" id="overdueMetric"><span>Overdue</span><strong id="overdueCount">0</strong><small id="overdueHint">No overdue books</small></button>
+      </div>
+      <div class="overview-grid">
+        <section class="panel loans" aria-labelledby="loansTitle">
+          <header class="panel-head"><div><h2 id="loansTitle">Active loans</h2><p>Earliest due dates first.</p></div><button type="button" class="secondary compact" data-action="loans">View all</button></header>
+          <div class="table-wrap"><table class="record-table overview-table" aria-label="Active loans"><thead><tr><th scope="col">Book</th><th scope="col">Borrower</th><th scope="col">Due date</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody id="overviewRows"></tbody></table></div>
+          <div id="overviewEmpty" class="empty" hidden><strong>No active loans</strong><p>Issue an available book to a student to see it here.</p></div>
+        </section>
+        <section class="panel quick-actions" aria-labelledby="quickTitle">
+          <header class="panel-head"><div><h2 id="quickTitle">Quick actions</h2><p>Manage records without switching pages.</p></div></header>
+          <div class="quick-buttons">
+            <button type="button" data-action="new-student"><span><strong>Add student</strong><small>Create a directory record</small></span><span aria-hidden="true">+</span></button>
+            <button type="button" data-action="new-book"><span><strong>Add book</strong><small>Expand the library catalog</small></span><span aria-hidden="true">+</span></button>
+            <button type="button" data-action="issue"><span><strong>Issue a book</strong><small>Assign a book and due date</small></span><span aria-hidden="true">↗</span></button>
+          </div>
+          <div class="inventory"><div><span>Catalog availability</span><strong id="inventoryRatio">0 / 0</strong></div><div class="progress" role="progressbar" aria-label="Catalog availability" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="inventoryProgress"><span id="inventoryBar"></span></div><small>Available books / total catalog</small></div>
+        </section>
+      </div>
+    </section>
+    <section id="studentsView" class="panel directory" hidden aria-labelledby="pageTitle">
+      <div class="filters">
+        <label class="search-field"><span>Search students</span><input id="studentSearch" type="search" placeholder="Name, ID or roll number" autocomplete="off"></label>
+        <label><span>Section</span><select id="sectionFilter"></select></label>
+        <label><span>Borrowing status</span><select id="studentLoanFilter"><option value="all">All students</option><option value="active">Has active loans</option><option value="clear">No active loans</option></select></label>
+      </div>
+      <div class="list-note"><span id="studentResults"></span><button type="button" class="plain" id="clearStudents">Clear filters</button></div>
+      <div class="table-wrap"><table class="record-table" aria-label="Student directory"><thead><tr><th scope="col">Student</th><th scope="col">Roll no.</th><th scope="col">Section</th><th scope="col">Contact</th><th scope="col">Active loans</th><th scope="col">Actions</th></tr></thead><tbody id="studentRows"></tbody></table></div>
+      <div id="studentEmpty" class="empty" hidden><strong id="studentEmptyTitle"></strong><p id="studentEmptyText"></p><button type="button" id="studentEmptyAction" class="secondary"></button></div>
+    </section>
+    <section id="libraryView" class="panel directory" hidden aria-labelledby="pageTitle">
+      <div class="filters">
+        <label class="search-field"><span>Search library</span><input id="bookSearch" type="search" placeholder="Title, author, ID or borrower" autocomplete="off"></label>
+        <label><span>Status</span><select id="bookStatusFilter"><option value="all">All books</option><option value="available">Available</option><option value="checked-out">All checked out</option><option value="overdue">Overdue</option></select></label>
+        <label><span>Borrower</span><select id="borrowerFilter"></select></label>
+      </div>
+      <div class="list-note"><span id="bookResults"></span><button type="button" class="plain" id="clearBooks">Clear filters</button></div>
+      <div class="table-wrap"><table class="record-table" aria-label="Library catalog"><thead><tr><th scope="col">Book</th><th scope="col">Status</th><th scope="col">Borrower</th><th scope="col">Due date</th><th scope="col">Actions</th></tr></thead><tbody id="bookRows"></tbody></table></div>
+      <div id="bookEmpty" class="empty" hidden><strong id="bookEmptyTitle"></strong><p id="bookEmptyText"></p><button type="button" id="bookEmptyAction" class="secondary"></button></div>
+    </section>
+    <footer>Learning project by Prathmesh Masurkar · <a href="https://github.com/prathmesh-pm7/School" target="_blank" rel="noopener noreferrer">Native C++ console version</a></footer>
+  </main>
+</div>
+<dialog id="recordDialog" aria-labelledby="formTitle"><form id="recordForm">
+  <header class="dialog-head"><div><h2 id="formTitle">Add student</h2><p id="formDescription">Enter the record details.</p></div><button id="cancelIcon" type="button" class="icon-button" aria-label="Close record form">×</button></header>
+  <div id="fields" class="form-fields"></div><p id="error" role="alert"></p>
+  <div class="form-actions"><button id="cancel" type="button" class="secondary">Cancel</button><button class="primary" type="submit" id="saveRecord">Save record</button></div>
+</form></dialog>
+<dialog id="loanDialog" aria-labelledby="loanTitle"><form id="loanForm">
+  <header class="dialog-head"><div><h2 id="loanTitle">Issue book</h2><p>Assign an available book to a student.</p></div><button type="button" id="closeLoan" class="icon-button" aria-label="Close issue form">×</button></header>
+  <div class="form-fields">
+    <label><span>Book</span><select id="loanBook" required></select></label>
+    <label><span>Student</span><select id="loanStudent" required></select></label>
+    <label><span>Due date</span><input id="loanDueDate" type="date" required></label>
+  </div>
+  <p id="loanError" role="alert"></p>
+  <div class="form-actions"><button id="cancelLoan" type="button" class="secondary">Cancel</button><button type="submit" class="primary" id="saveLoan">Issue book</button></div>
+</form></dialog>
+<dialog id="confirm" aria-labelledby="confirmTitle"><form id="confirmForm" method="dialog">
+  <h2 id="confirmTitle">Confirm action</h2><p id="confirmMessage"></p><div class="form-actions"><button value="cancel" class="secondary">Cancel</button><button id="confirmAction" class="danger" value="yes">Confirm</button></div>
+</form></dialog>
 </body>
 </html>
