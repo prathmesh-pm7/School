@@ -106,8 +106,8 @@ try{
    }));
  });
  await old.goto(base);
- await old.getByText('Unknown borrower',{exact:true}).waitFor();
- await old.getByText('Not recorded',{exact:true}).waitFor();
+ await old.locator('#overviewRows').getByText('Unknown borrower',{exact:true}).waitFor();
+ await old.locator('#overviewRows').getByText('Not recorded',{exact:true}).waitFor();
  await navigate(old,'Library');
  const legacyRow=old.locator('#bookRows tr').filter({hasText:'Legacy Book'});
  await legacyRow.getByRole('button',{name:'Return',exact:true}).click();
