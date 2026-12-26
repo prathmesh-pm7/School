@@ -1,26 +1,40 @@
 # School Manager
 
-A diploma Computer Engineering learning project with two separate implementations: native C++ console programs and a browser-based school administration demo. The web app adds student-linked borrowing and due dates; it is not a compilation or server wrapper of the C++ code.
+[Open the browser demo](https://school-manager-two-kohl.vercel.app/) · [Build the C++ programs](#build-the-console-programs) · [Run the tests](#verification)
 
-## Live demo
+I built a student directory and a library catalog in C++, then explored what changes when the two share data. In the browser version, every new loan connects a book to a student and a due date.
 
-https://school-manager-two-kohl.vercel.app/
+[![School Manager browser workspace](https://raw.githubusercontent.com/prathmesh-pm7/About-me/main/about-me/images/school-manager-preview.jpg)](https://school-manager-two-kohl.vercel.app/)
 
-## Browser workspace
+## Try a checkout and return
 
-- **Overview:** current student, catalog, checked-out and overdue counts; active loans ordered by due date; direct actions for adding students, adding books and issuing a book.
-- **Students:** searchable directory, section and borrowing-status filters, validated add/edit/delete actions, and links from student loan counts to the relevant library records.
-- **Library:** searchable catalog, status and borrower filters, checked-out and overdue indicators, book records and validated circulation. Select an existing student and a due date before issuing a book. Return it before deleting the book or removing its student.
-- **Persistence:** browser-local storage preserves records across reloads. The original release's existing records migrate without losing student or book data; old issued books retain an unknown borrower and unrecorded due date until returned.
-- **Responsive and accessible:** keyboard-friendly navigation, dialogs, understandable empty states and validation feedback.
+Use fictional records only. The demo saves data in this browser and has no authentication or shared database.
 
-This is a fictional-data learning demo. Do not store real student data or contact information. It has no shared backend, authentication or production school database.
+1. Open **Students** and add a fictional student or choose an existing record.
+2. In **Library**, issue an available book to that student and choose a due date.
+3. Check **Overview** for the loan in due-date order. Follow the student’s loan count to find their books.
+4. Try removing the student while the book is out. The app blocks the deletion until you return the book.
 
-## Native C++ features
+## Two implementations
 
-Separate student and library console programs implement list/search, add/edit/delete, unique IDs, file persistence and input validation. The native library tracks availability and issue/return; student-linked loan dates are an additional feature of the web implementation.
+| | Browser demo | C++ console |
+| --- | --- | --- |
+| Entry point | [Web app](web/index.html) | [Students.cpp](Students.cpp) and [Library.cpp](Library.cpp) |
+| Records | Search, filter and edit students and books | List, search and edit records by unique ID |
+| Loans | Borrower, due date and overdue status | Issue, return and availability |
+| Storage | Browser local storage | Local text files |
 
-## Native C++ — build and run
+The browser app runs independently of the C++ programs. Older browser records keep their original data. Previously issued books with missing loan details show an unknown borrower and no recorded due date until returned.
+
+## Browser demo — run locally
+
+```sh
+python -m http.server 8000 --bind 127.0.0.1 --directory web
+```
+
+Open [localhost:8000](http://localhost:8000/). Use the same browser and address to revisit saved records.
+
+## Build the console programs
 
 Requires a C++17 compiler (for example, g++ from MinGW on Windows).
 
@@ -37,19 +51,18 @@ Windows: run `students.exe` or `library.exe` from Command Prompt/PowerShell (Pow
 
 The console programs store data as quoted text in `students.txt` and `books.txt` in your working directory. These files are ignored by Git. Delete only your own local demo files if you want to restore initial sample records.
 
-## Browser demo — run locally
-
-```bash
-python -m http.server 8000 --directory web
-```
-
-Open http://localhost:8000/. No application dependencies or backend are required. The browser implementation uses localStorage, separate from the native C++ files, and isn't a C++ server.
-
 ## Verification
 
-```bash
+Run the native smoke test with Bash and g++, and the data model checks with Node.js.
+
+```sh
 bash tests/smoke.sh
 node --test tests/model.test.mjs
+```
+
+The [model tests](tests/model.test.mjs) cover duplicate records, loan rules, overdue dates and storage upgrades. The [browser test](tests/browser.mjs) starts its own local server and exercises the interface in Chromium.
+
+```sh
 npm install --no-save --no-package-lock playwright@1.66.1
 npx playwright install chromium
 node tests/browser.mjs
