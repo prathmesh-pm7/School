@@ -2,6 +2,7 @@
 #include <iomanip>
 #include <map>
 #include <stdexcept>
+#include <sstream>
 
 struct Student {
     std::string name;
@@ -20,10 +21,15 @@ public:
         }
         std::ifstream in(file);
         if (!in) throw std::runtime_error("Cannot read students.txt.");
-        std::string id, name, phone;
-        int roll;
-        char section;
-        while (in >> std::quoted(id) >> std::quoted(name) >> roll >> section >> std::quoted(phone)) {
+        std::string row;
+        while (std::getline(in,row)) {
+            std::istringstream record(row);
+            std::string id, name, phone;
+            int roll;
+            char section;
+            if (!(record >> std::quoted(id) >> std::quoted(name) >> roll >> section >> std::quoted(phone))
+                || (record >> std::ws, !record.eof()))
+                throw std::runtime_error("Invalid students.txt format.");
             if (!school::id(id) || !school::text(name) || roll <= 0 ||
                 section<'A' || section>'Z' || !school::phone(phone) ||
                 !records.emplace(id, Student{name,roll,section,phone}).second)

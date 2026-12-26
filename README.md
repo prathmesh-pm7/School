@@ -39,7 +39,7 @@ Open http://localhost:8000/. No application dependencies or backend are required
 ```bash
 bash tests/smoke.sh
 node --test tests/model.test.mjs
-npm install --no-save --no-package-lock playwright@1.51.1
+npm install --no-save --no-package-lock playwright@1.66.1
 npx playwright install chromium
 node tests/browser.mjs
 ```

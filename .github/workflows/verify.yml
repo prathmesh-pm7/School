@@ -16,6 +16,6 @@ jobs:
           node-version: '22'
       - run: bash tests/smoke.sh
       - run: node --test tests/model.test.mjs
-      - run: npm install --no-save --no-package-lock playwright@1.51.1
+      - run: npm install --no-save --no-package-lock playwright@1.66.1
       - run: npx playwright install --with-deps chromium
       - run: node tests/browser.mjs

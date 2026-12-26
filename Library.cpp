@@ -2,6 +2,7 @@
 #include <iomanip>
 #include <map>
 #include <stdexcept>
+#include <sstream>
 
 struct Book { int id{}; std::string title, author; bool issued{}; };
 class Library {
@@ -17,8 +18,13 @@ public:
         }
         std::ifstream in(file);
         if(!in) throw std::runtime_error("Cannot read books.txt.");
-        Book b;int issued;
-        while(in>>b.id>>std::quoted(b.title)>>std::quoted(b.author)>>issued) {
+        std::string row;
+        while(std::getline(in,row)) {
+            std::istringstream record(row);
+            Book b;int issued;
+            if(!(record>>b.id>>std::quoted(b.title)>>std::quoted(b.author)>>issued)
+                || (record >> std::ws, !record.eof()))
+                throw std::runtime_error("Invalid books.txt format.");
             if(b.id<=0||!school::text(b.title)||!school::text(b.author)||(issued!=0&&issued!=1))
                 throw std::runtime_error("Invalid saved book record.");
             b.issued=issued==1;
