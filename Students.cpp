@@ -1,43 +1,93 @@
-#include <iostream>
-#include <string>
+#include "common.hpp"
+#include <iomanip>
 #include <map>
+#include <stdexcept>
 
-using namespace std;
-
- class student
-{
-    public:
-    string name ;
-    int rollNo ;
-    char section ;
-    long long int phoneNumber ;
+struct Student {
+    std::string name;
+    int rollNo{};
+    char section{};
+    std::string phoneNumber;
 };
-
-int main()
-{
-    string uniqueId;
-    map<string, student> students = {
-        {"s1", {"Prathmesh", 1, 'A', 1234567890}},
-        {"s2", {"Rohit", 2, 'B', 9876543210}},
-        {"s3", {"Cat", 3, 'C', 5555555555}},
-        {"s4", {"Dog", 4, 'A', 4444444444}}
-    };
-
-    cout<< "Enter unique id: " << endl;
-    cin>> uniqueId;
-
-    if (students.find (uniqueId) != students.end())
-    {
-        cout<< "Student: " << students[uniqueId].name << endl
-            << "Roll No: " << students[uniqueId].rollNo << endl
-            << "Section: " << students[uniqueId].section << endl
-            << "Phone Number: " << students[uniqueId].phoneNumber << endl;
+class Students {
+    std::map<std::string, Student> records;
+    std::filesystem::path file = "students.txt";
+public:
+    Students() {
+        if (!std::filesystem::exists(file)) {
+            records.emplace("s1", Student{"Demo Student",1,'A',""});
+            return;
+        }
+        std::ifstream in(file);
+        if (!in) throw std::runtime_error("Cannot read students.txt.");
+        std::string id, name, phone;
+        int roll;
+        char section;
+        while (in >> std::quoted(id) >> std::quoted(name) >> roll >> section >> std::quoted(phone)) {
+            if (!school::id(id) || !school::text(name) || roll <= 0 ||
+                section<'A' || section>'Z' || !school::phone(phone) ||
+                !records.emplace(id, Student{name,roll,section,phone}).second)
+                throw std::runtime_error("Invalid saved student record.");
+        }
+        if (!in.eof()) throw std::runtime_error("Invalid students.txt format.");
     }
-    else
-    {
-        cout<< "Student not found!" << endl;
+    bool commit(const std::map<std::string, Student>& next) {
+        if (!school::save(file,[&](std::ostream& out){
+            for (const auto& [id,s] : next)
+                out << std::quoted(id) << ' ' << std::quoted(s.name) << ' '
+                    << s.rollNo << ' ' << s.section << ' ' << std::quoted(s.phoneNumber) << '\n';
+        })) { std::cout << "Could not save; no changes made.\n"; return false; }
+        records=next; return true;
     }
-
-    return 0;
-
+    void display(const std::string& id, const Student& s) const {
+        std::cout << "ID: " << id << " | Student: " << s.name << " | Roll No: "
+                  << s.rollNo << " | Section: " << s.section << " | Phone: "
+                  << (s.phoneNumber.empty() ? "-" : s.phoneNumber) << '\n';
+    }
+    void list() const { if(records.empty()) std::cout<<"No students.\n";
+        for(const auto& [id,s]:records) display(id,s); }
+    void find(const std::string& id) const {
+        auto it=records.find(id);
+        if(it==records.end()) std::cout<<"Student not found!\n";
+        else display(it->first,it->second);
+    }
+    void upsert(bool editing) {
+        std::string id,name,roll,section,phone; int rollNo{};
+        if(!school::line("Student ID: ",id)) return;
+        if(!school::id(id)) {std::cout<<"Invalid ID.\n"; return;}
+        if(records.count(id)!=static_cast<std::size_t>(editing)) {
+            std::cout<<(editing?"Student not found!\n":"Student ID already exists.\n"); return;
+        }
+        if(!school::line("Name: ",name)||!school::line("Roll number: ",roll)||
+           !school::line("Section (A-Z): ",section)||!school::line("Phone (optional): ",phone)) return;
+        if(!school::text(name)||!school::positive(roll,rollNo)||section.size()!=1||
+            section[0]<'A'||section[0]>'Z'||!school::phone(phone)) {
+            std::cout<<"Invalid student details.\n"; return;
+        }
+        for(const auto& [key,s]:records) if(key!=id&&s.rollNo==rollNo&&s.section==section[0]){
+            std::cout<<"Roll number already used in this section.\n";return;
+        }
+        auto next=records; next[id]={name,rollNo,section[0],phone};
+        if(commit(next)) std::cout<<"Student saved.\n";
+    }
+    void remove(const std::string& id) {
+        auto next=records;
+        if(!next.erase(id)) {std::cout<<"Student not found!\n";return;}
+        if(commit(next)) std::cout<<"Student deleted.\n";
+    }
+};
+int main() {
+    try {
+        Students students;
+        std::string choice,id;
+        while(school::line("\nStudents: 1 List | 2 Search | 3 Add | 4 Edit | 5 Delete | 0 Exit\n> ",choice)) {
+            if(choice=="0") break;
+            if(choice=="1") students.list();
+            else if(choice=="2"||choice=="5") {
+                if(!school::line("Student ID: ",id)) break;
+                if(choice=="2") students.find(id); else students.remove(id);
+            } else if(choice=="3"||choice=="4") students.upsert(choice=="4");
+            else std::cout<<"Invalid menu choice.\n";
+        }
+    } catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}
 }

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Interactive student and library management demo">
+<title>School Manager</title>
+<link rel="stylesheet" href="./styles.css">
+<script type="module" src="./app.mjs"></script>
+</head>
+<body>
+<header class="header"><div><p class="eyebrow">SCHOOL MANAGER</p><h1>Student &amp; Library Records</h1><p class="sub">A practical record-management workspace.</p></div><a href="https://github.com/prathmesh-pm7/School" target="_blank" rel="noopener noreferrer">View C++ source</a></header>
+<main>
+<div class="notice"><strong>Demo workspace.</strong> Sample data is stored in this browser only. Do not enter real student information. The native C++ application is available in the repository.</div>
+<section class="stats" aria-label="Record totals"><article><span>Students</span><strong id="studentCount">0</strong></article><article><span>Books</span><strong id="bookCount">0</strong></article><article><span>Available</span><strong id="availableCount">0</strong></article><article><span>Issued</span><strong id="issuedCount">0</strong></article></section>
+<section class="panel">
+<nav class="tabs" aria-label="Record type"><button type="button" id="studentsTab" aria-pressed="true">Students</button><button type="button" id="booksTab" aria-pressed="false">Library</button></nav>
+<div class="toolbar"><div><h2 id="title">Students</h2><p id="subtitle">Manage student details by ID.</p></div><div class="actions"><label class="sr-only" for="search">Search records</label><input type="search" id="search" placeholder="Search records"><button id="add" class="primary" type="button">Add student</button></div></div>
+<div class="table-wrap"><table><thead id="headers"></thead><tbody id="rows"></tbody></table></div><p id="empty" hidden>No matching records.</p>
+</section>
+<p id="status" role="status" aria-live="polite"></p>
+<footer><span>Learning project by Prathmesh Masurkar</span><button type="button" id="reset" class="plain">Reset demo data</button></footer>
+</main>
+<dialog id="dialog" aria-labelledby="formTitle"><form id="recordForm"><h2 id="formTitle">Add student</h2><div id="fields"></div><p id="error" role="alert"></p><div class="form-actions"><button id="cancel" type="button">Cancel</button><button class="primary" type="submit">Save</button></div></form></dialog>
+<dialog id="confirm" aria-labelledby="confirmTitle"><form method="dialog"><h2 id="confirmTitle">Confirm action</h2><p id="confirmMessage"></p><div class="form-actions"><button value="cancel">Cancel</button><button id="confirmAction" class="danger" value="yes">Confirm</button></div></form></dialog>
+</body>
+</html>
