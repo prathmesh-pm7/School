@@ -1,0 +1,6 @@
+students.txt
+books.txt
+*.tmp
+/build/
+*.exe
+node_modules/
