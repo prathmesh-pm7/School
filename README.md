@@ -1,17 +1,24 @@
 # School Manager
 
-A diploma Computer Engineering learning project covering C++ classes, maps and file-backed record management, plus a lightweight and independently implemented browser demo. Both provide real student and library workflows rather than a static mockup.
+A diploma Computer Engineering learning project with two separate implementations: native C++ console programs and a browser-based school administration demo. The web app adds student-linked borrowing and due dates; it is not a compilation or server wrapper of the C++ code.
 
 ## Live demo
 
 https://school-manager-two-kohl.vercel.app/
 
-## Features
+## Browser workspace
 
-- Students: list, search by ID, add, edit and delete. Unique student IDs and roll numbers within each section are validated.
-- Library: list, search by ID, add, edit, issue, return and delete books. Issued books cannot be deleted until returned.
-- Native C++: file-backed persistence, validated input and separate console menus.
-- Browser demo: searchable tables, responsive controls and local browser persistence. It starts with fictional sample data and provides a reset action. Do not enter real student information; it is a learning demo, not a secure school database.
+- **Overview:** current student, catalog, checked-out and overdue counts; active loans ordered by due date; direct actions for adding students, adding books and issuing a book.
+- **Students:** searchable directory, section and borrowing-status filters, validated add/edit/delete actions, and links from student loan counts to the relevant library records.
+- **Library:** searchable catalog, status and borrower filters, checked-out and overdue indicators, book records and validated circulation. Select an existing student and a due date before issuing a book. Return it before deleting the book or removing its student.
+- **Persistence:** browser-local storage preserves records across reloads. The original release's existing records migrate without losing student or book data; old issued books retain an unknown borrower and unrecorded due date until returned.
+- **Responsive and accessible:** keyboard-friendly navigation, dialogs, understandable empty states and validation feedback.
+
+This is a fictional-data learning demo. Do not store real student data or contact information. It has no shared backend, authentication or production school database.
+
+## Native C++ features
+
+Separate student and library console programs implement list/search, add/edit/delete, unique IDs, file persistence and input validation. The native library tracks availability and issue/return; student-linked loan dates are an additional feature of the web implementation.
 
 ## Native C++ — build and run
 

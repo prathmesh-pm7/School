@@ -1,32 +1,68 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sampleState,upsert,remove,changeIssue,search,persist,loadState} from '../web/model.mjs';
-const candidate={id:'s2',name:'Sample Learner',roll:'2',section:'B',phone:''};
-test('student CRUD, validation, and duplicate roll constraints',()=>{
- let s=sampleState();s=upsert(s,'students',candidate);assert.equal(s.students.length,2);
+import {sampleState,upsert,remove,issueBook,returnBook,loanStatus,studentLoans,summary,search,activeLoans,persist,loadState,storageKey,validDay,offsetDay} from '../web/model.mjs';
+const day='2026-12-26';
+const candidate={id:'s4',name:'Sample Learner',roll:'2',section:'B',phone:''};
+const storage=raw=>({raw,getItem(key){assert.equal(key,storageKey);return this.raw;},setItem(key,value){assert.equal(key,storageKey);this.raw=value;}});
+test('student CRUD, unique identity and roll validation',()=>{
+ let s=sampleState(day);s=upsert(s,'students',candidate);assert.equal(s.students.length,4);
  assert.throws(()=>upsert(s,'students',candidate),/ID already/);
- assert.throws(()=>upsert(s,'students',{...candidate,id:'s3'}),/roll number/);
- assert.throws(()=>upsert(s,'students',{...candidate,id:'s3',roll:0}),/positive/);
- assert.throws(()=>upsert(s,'students',{...candidate,id:'s3',roll:3,phone:'invalid'}),/phone/);
- s=upsert(s,'students',{...candidate,name:'Updated Learner'},'s2');
+ assert.throws(()=>upsert(s,'students',{...candidate,id:'s5'}),/roll number/);
+ assert.throws(()=>upsert(s,'students',{...candidate,id:'s5',roll:0}),/positive/);
+ assert.throws(()=>upsert(s,'students',{...candidate,id:'s5',roll:3,phone:'invalid'}),/phone/);
+ s=upsert(s,'students',{...candidate,name:'Updated Learner'},'s4');
  assert.equal(search(s,'students','updated').length,1);
- assert.throws(()=>upsert(s,'students',{...candidate,id:'s3'},'s2'),/cannot be changed/);
- s=remove(s,'students','s2');assert.equal(s.students.length,1);
+ assert.throws(()=>upsert(s,'students',{...candidate,id:'s5'},'s4'),/cannot be changed/);
+ s=remove(s,'students','s4');assert.equal(s.students.length,3);
 });
-test('book CRUD and issue transitions',()=>{
- let s=upsert(sampleState(),'books',{id:5,title:'Sample Book',author:'Demo Author'});
- s=changeIssue(s,5,true);assert.equal(s.books.find(x=>x.id===5).issued,true);
- assert.throws(()=>changeIssue(s,5,true),/already issued/);
- assert.throws(()=>remove(s,'books',5),/before deleting/);
- s=upsert(s,'books',{id:5,title:'Updated Book',author:'Demo Author'},5);
- assert.equal(s.books.find(x=>x.id===5).issued,true);
- s=changeIssue(s,5,false);s=remove(s,'books',5);
- assert.equal(s.books.length,4);
- assert.throws(()=>changeIssue(s,5,false),/not found/);
+test('issue, return, edit, and student-linked deletion rules',()=>{
+ let s=upsert(sampleState(day),'books',{id:6,title:'Sample Book',author:'Demo Author'});
+ assert.throws(()=>issueBook(s,6,'missing',day,day),/existing student/);
+ assert.throws(()=>issueBook(s,6,'s3','2026-12-25',day),/valid due date/);
+ assert.throws(()=>issueBook(s,6,'s3','2027-02-30',day),/valid due date/);
+ s=issueBook(s,6,'s3','2027-01-09',day);
+ const issued=s.books.find(x=>x.id===6);
+ assert.deepEqual(issued.loan,{studentId:'s3',borrowedOn:day,dueDate:'2027-01-09'});
+ assert.equal(studentLoans(s,'s3').length,1);
+ assert.equal(search(s,'books','Morgan Demo').length,1);
+ assert.throws(()=>remove(s,'students','s3'),/active loans/);
+ assert.throws(()=>issueBook(s,6,'s2',day,day),/already checked out/);
+ assert.throws(()=>remove(s,'books',6),/before deleting/);
+ s=upsert(s,'books',{id:6,title:'Updated Book',author:'Demo Author'},6);
+ assert.deepEqual(s.books.find(x=>x.id===6).loan,issued.loan);
+ s=returnBook(s,6);assert.equal(studentLoans(s,'s3').length,0);
+ assert.throws(()=>returnBook(s,6),/already available/);
+ s=remove(s,'books',6);s=remove(s,'students','s3');
+ assert.equal(s.books.length,5);assert.equal(s.students.length,2);
 });
-test('storage round-trip and invalid stored data',()=>{
- const storage={raw:null,getItem(){return this.raw;},setItem(k,v){this.raw=v;}};
- let s=upsert(sampleState(),'students',candidate);s=changeIssue(s,1,true);
- persist(storage,s);assert.deepEqual(loadState(storage),s);
- storage.raw='{}';assert.throws(()=>loadState(storage),/Invalid saved data/);
+test('calendar date validation and overdue calculations',()=>{
+ assert.equal(validDay('2024-02-29'),true);
+ assert.equal(validDay('2025-02-29'),false);
+ assert.equal(validDay('2026-13-01'),false);
+ assert.equal(offsetDay('2026-12-31',1),'2027-01-01');
+ let s=sampleState(day);
+ assert.deepEqual(summary(s,day),{students:3,books:5,onLoan:2,available:3,overdue:1});
+ assert.equal(activeLoans(s)[0].id,2);
+ s=issueBook(s,1,'s3',day,day);let b=s.books.find(x=>x.id===1);
+ assert.equal(loanStatus(b,day),'checked-out');assert.equal(loanStatus(b,offsetDay(day,1)),'overdue');
+});
+test('storage upgrade preserves old records without inventing borrowers',()=>{
+ const legacy={students:[candidate],books:[
+   {id:1,title:'Old issued book',author:'Writer',issued:true},
+   {id:2,title:'Old available book',author:'Writer',issued:false}]};
+ const mock=storage(JSON.stringify(legacy)),s=loadState(mock);
+ assert.equal(mock.raw,JSON.stringify(legacy)); // Loading alone never overwrites old data.
+ assert.deepEqual(s.students,[{...candidate,roll:2}]);
+ assert.deepEqual(s.books[0].loan,{legacy:true,studentId:null,borrowedOn:null,dueDate:null});
+ assert.equal(s.books[1].loan,null);assert.equal(loanStatus(s.books[0],day),'checked-out');
+ assert.equal(summary(s,day).overdue,0);
+ persist(mock,s);assert.deepEqual(loadState(mock),s);
+ let returned=returnBook(s,1);persist(mock,returned);assert.equal(loadState(mock).books[0].loan,null);
+});
+test('invalid saved v2 data is rejected and does not overwrite valid records',()=>{
+ const mock=storage(null),s=sampleState(day);persist(mock,s);const before=mock.raw;
+ const invalid={...s,books:s.books.map(b=>b.id===2?{...b,loan:{...b.loan,studentId:'missing'}}:b)};
+ assert.throws(()=>persist(mock,invalid),/Invalid saved loan/);assert.equal(mock.raw,before);
+ mock.raw=JSON.stringify(invalid);assert.throws(()=>loadState(mock),/Invalid saved loan/);
+ mock.raw='{}';assert.throws(()=>loadState(mock),/Invalid or unsupported/);
 });
