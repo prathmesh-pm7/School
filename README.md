@@ -2,6 +2,10 @@
 
 A diploma Computer Engineering learning project covering C++ classes, maps and file-backed record management, plus a lightweight and independently implemented browser demo. Both provide real student and library workflows rather than a static mockup.
 
+## Live demo
+
+https://school-manager-two-kohl.vercel.app/
+
 ## Features
 
 - Students: list, search by ID, add, edit and delete. Unique student IDs and roll numbers within each section are validated.
