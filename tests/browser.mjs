@@ -23,7 +23,7 @@ async function noOverflow(page) {
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
 }
 try{
- const page=await browser.newPage({viewport:{width:1366,height:900}});watch(page);
+ const page=await browser.newPage({viewport:{width:1366,height:900}});watch(page);page.setDefaultTimeout(10000);
  await page.goto(base);
  await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
  assert.equal(await page.locator('#studentCount').textContent(),'3');
@@ -98,7 +98,7 @@ try{
  assert.equal(await page.locator('#studentCount').textContent(),'3');assert.equal(await page.locator('#bookCount').textContent(),'5');
 
  // A visitor returning from the original release sees their existing records.
- const old=await browser.newPage();watch(old);
+ const old=await browser.newPage();watch(old);old.setDefaultTimeout(10000);
  await old.addInitScript(()=>{
    if(!localStorage.getItem('school-demo-v1'))localStorage.setItem('school-demo-v1',JSON.stringify({
      students:[{id:'s9',name:'Earlier Demo',roll:9,section:'C',phone:''}],

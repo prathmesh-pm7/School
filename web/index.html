@@ -60,8 +60,8 @@
     <section id="studentsView" class="panel directory" hidden aria-labelledby="pageTitle">
       <div class="filters">
         <label class="search-field"><span>Search students</span><input id="studentSearch" type="search" placeholder="Name, ID or roll number" autocomplete="off"></label>
-        <label><span>Section</span><select id="sectionFilter"></select></label>
-        <label><span>Borrowing status</span><select id="studentLoanFilter"><option value="all">All students</option><option value="active">Has active loans</option><option value="clear">No active loans</option></select></label>
+        <label><span id="sectionLabel">Section</span><select id="sectionFilter" aria-labelledby="sectionLabel"></select></label>
+        <label><span id="studentLoanLabel">Borrowing status</span><select id="studentLoanFilter" aria-labelledby="studentLoanLabel"><option value="all">All students</option><option value="active">Has active loans</option><option value="clear">No active loans</option></select></label>
       </div>
       <div class="list-note"><span id="studentResults"></span><button type="button" class="plain" id="clearStudents">Clear filters</button></div>
       <div class="table-wrap"><table class="record-table" aria-label="Student directory"><thead><tr><th scope="col">Student</th><th scope="col">Roll no.</th><th scope="col">Section</th><th scope="col">Contact</th><th scope="col">Active loans</th><th scope="col">Actions</th></tr></thead><tbody id="studentRows"></tbody></table></div>
@@ -70,8 +70,8 @@
     <section id="libraryView" class="panel directory" hidden aria-labelledby="pageTitle">
       <div class="filters">
         <label class="search-field"><span>Search library</span><input id="bookSearch" type="search" placeholder="Title, author, ID or borrower" autocomplete="off"></label>
-        <label><span>Status</span><select id="bookStatusFilter"><option value="all">All books</option><option value="available">Available</option><option value="checked-out">All checked out</option><option value="overdue">Overdue</option></select></label>
-        <label><span>Borrower</span><select id="borrowerFilter"></select></label>
+        <label><span id="bookStatusLabel">Status</span><select id="bookStatusFilter" aria-labelledby="bookStatusLabel"><option value="all">All books</option><option value="available">Available</option><option value="checked-out">All checked out</option><option value="overdue">Overdue</option></select></label>
+        <label><span id="borrowerLabel">Borrower</span><select id="borrowerFilter" aria-labelledby="borrowerLabel"></select></label>
       </div>
       <div class="list-note"><span id="bookResults"></span><button type="button" class="plain" id="clearBooks">Clear filters</button></div>
       <div class="table-wrap"><table class="record-table" aria-label="Library catalog"><thead><tr><th scope="col">Book</th><th scope="col">Status</th><th scope="col">Borrower</th><th scope="col">Due date</th><th scope="col">Actions</th></tr></thead><tbody id="bookRows"></tbody></table></div>
@@ -88,8 +88,8 @@
 <dialog id="loanDialog" aria-labelledby="loanTitle"><form id="loanForm">
   <header class="dialog-head"><div><h2 id="loanTitle">Issue book</h2><p>Assign an available book to a student.</p></div><button type="button" id="closeLoan" class="icon-button" aria-label="Close issue form">×</button></header>
   <div class="form-fields">
-    <label><span>Book</span><select id="loanBook" required></select></label>
-    <label><span>Student</span><select id="loanStudent" required></select></label>
+    <label><span id="loanBookLabel">Book</span><select id="loanBook" aria-labelledby="loanBookLabel" required></select></label>
+    <label><span id="loanStudentLabel">Student</span><select id="loanStudent" aria-labelledby="loanStudentLabel" required></select></label>
     <label><span>Due date</span><input id="loanDueDate" type="date" required></label>
   </div>
   <p id="loanError" role="alert"></p>
