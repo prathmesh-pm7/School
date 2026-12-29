@@ -172,7 +172,7 @@ function route(){
   const next=location.hash.slice(1);view=views.includes(next)?next:'overview';
   const title={overview:'Overview',students:'Students',library:'Library'}[view];
   const desc={overview:'Manage students and school library records in one place.',students:'Maintain the student directory and see current borrowing activity.',library:'Manage the catalog, issue books and monitor due dates.'}[view];
-  text($('pageTitle'),title);text($('pageDescription'),desc);document.title=title+' | School Manager';
+  text($('pageTitle'),title);text($('pageDescription'),desc);document.title=title+' | School';
   for(const v of views){$(v+'View').hidden=v!==view;const link=document.querySelector('[data-nav="'+v+'"]');if(v===view)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');}
   $('pageActions').replaceChildren();
   if(view==='overview')$('pageActions').append(pageButton('Issue book','issue'));

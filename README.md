@@ -1,10 +1,10 @@
-# School Manager
+# School
 
 [Open the browser demo](https://school-manager-two-kohl.vercel.app/) · [Build the C++ programs](#build-the-console-programs) · [Run the tests](#verification)
 
 I built a student directory and a library catalog in C++, then explored what changes when the two share data. In the browser version, every new loan connects a book to a student and a due date.
 
-[![School Manager browser workspace](https://raw.githubusercontent.com/prathmesh-pm7/About-me/main/about-me/images/school-manager-preview.jpg)](https://school-manager-two-kohl.vercel.app/)
+[![School browser workspace](https://raw.githubusercontent.com/prathmesh-pm7/prathmesh.dev/main/about-me/images/school-manager-preview.jpg)](https://school-manager-two-kohl.vercel.app/)
 
 ## Try a checkout and return
 
