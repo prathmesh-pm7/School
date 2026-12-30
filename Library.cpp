@@ -10,7 +10,7 @@ class Library {
     std::filesystem::path file="books.txt";
 public:
     Library() {
-        if(!std::filesystem::exists(file)) {
+        if(!school::existingRecord(file)) {
             books={{1,{1,"The Great Gatsby","F. Scott Fitzgerald",false}},
               {2,{2,"1984","George Orwell",false}},
               {3,{3,"To Kill a Mockingbird","Harper Lee",false}},

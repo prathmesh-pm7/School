@@ -4,3 +4,4 @@ books.txt
 /build/
 *.exe
 node_modules/
+*.tmpdir/

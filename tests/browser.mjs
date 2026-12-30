@@ -4,15 +4,17 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 const root=resolve('web');
+const config=JSON.parse(await readFile(resolve(root,'vercel.json'),'utf8'));
+const securityHeaders=Object.fromEntries(config.headers[0].headers.map(({key,value})=>[key,value]));
 const server=createServer(async(req,res)=>{
  const file=resolve(root,req.url==='/'?'index.html':req.url.slice(1));
  if(!file.startsWith(root+'/')){res.writeHead(404).end();return;}
- try{const data=await readFile(file);res.setHeader('Content-Type',file.endsWith('.html')?'text/html':file.endsWith('.css')?'text/css':'text/javascript');res.end(data);}
+ try{const data=await readFile(file);for(const [key,value] of Object.entries(securityHeaders))res.setHeader(key,value);res.setHeader('Content-Type',file.endsWith('.html')?'text/html':file.endsWith('.css')?'text/css':'text/javascript');res.end(data);}
  catch{res.writeHead(404).end();}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+server.address().port;
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
 const errors=[];
 function watch(page){page.on('pageerror',error=>errors.push(error.message));}
 async function navigate(page,name) {
@@ -24,7 +26,10 @@ async function noOverflow(page) {
 }
 try{
  const page=await browser.newPage({viewport:{width:1366,height:900}});watch(page);page.setDefaultTimeout(10000);
- await page.goto(base);
+ const response=await page.goto(base);
+ assert.match(response.headers()['content-security-policy'],/frame-ancestors 'none'/);
+ assert.match(response.headers()['content-security-policy'],/connect-src 'none'/);
+ assert.match(response.headers()['permissions-policy'],/microphone=\(\)/);
  await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
  assert.equal(await page.locator('#studentCount').textContent(),'3');
  assert.equal(await page.locator('#bookCount').textContent(),'5');
@@ -116,6 +121,24 @@ try{
  await old.reload();await legacyRow.getByText('Available',{exact:true}).waitFor();
  const saved=await old.evaluate(()=>JSON.parse(localStorage.getItem('school-demo-v1')));
  assert.equal(saved.version,2);assert.equal(saved.students[0].name,'Earlier Demo');assert.equal(saved.books[0].loan,null);
+ const hostile=await browser.newPage();watch(hostile);
+ await hostile.addInitScript(()=>{
+   localStorage.setItem('school-demo-v1',JSON.stringify({version:2,students:[{
+     id:'hostile',name:'<img src=x onerror="window.injected=true">',roll:9,section:'C',phone:''
+   }],books:[]}));
+ });
+ await hostile.goto(base);
+ await navigate(hostile,'Students');
+ await hostile.getByText('<img src=x onerror="window.injected=true">',{exact:true}).waitFor();
+ assert.equal(await hostile.locator('#studentRows img').count(),0);
+ assert.equal(await hostile.evaluate(()=>window.injected),undefined);
+ const isolation=await hostile.evaluate(async()=>{
+   const script=document.createElement('script');script.textContent='window.inlineExecuted=true';
+   document.body.append(script);
+   let blocked=false;try{await fetch('/index.html');}catch{blocked=true;}
+   return {inline:window.inlineExecuted===true,blocked};
+ });
+ assert.deepEqual(isolation,{inline:false,blocked:true});
  assert.deepEqual(errors,[]);
- console.log('Browser overview, directory, filters, CRUD, linked issue/return, reload, legacy migration, reset and mobile checks passed.');
+ console.log('Browser overview, directory, filters, CRUD, linked issue/return, reload, legacy migration, reset, mobile checks, malicious record rendering and CSP isolation passed.');
 }finally{await browser.close();server.close();}

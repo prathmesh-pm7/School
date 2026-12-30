@@ -27,4 +27,32 @@ grep -q 'Book returned.' restart-book.log
 grep -q 'Updated Book' restart-book.log
 grep -q 'Book deleted.' restart-book.log
 grep -q 'Book not found!' restart-book.log
-echo 'C++ student and library workflow checks passed.'
+# Local record paths cannot read through a symlink or be redirected to another file.
+printf 'protected marker' > untouched.txt
+mkdir link-test
+ln -s ../untouched.txt link-test/students.txt
+if (cd link-test && ../students </dev/null >out 2>&1); then
+  echo 'Students accepted a symlink record path' >&2; exit 1
+fi
+grep -q 'Record path must be a regular file' link-test/out
+test "$(cat untouched.txt)" = 'protected marker'
+mkdir staging-test
+ln -s ../untouched.txt staging-test/books.txt.tmpdir
+(
+  cd staging-test
+  printf '3\n8\nSample Book\nWriter\n0\n' | ../library >out
+  grep -q 'Could not save; no changes made.' out
+  test ! -e books.txt
+)
+test "$(cat untouched.txt)" = 'protected marker'
+# Reject terminal escape/control characters and preserve a trusted local file.
+mkdir control-test
+(
+  cd control-test
+  printf '3\ns2\nBad\033[2J\n2\nB\n\n0\n' | ../students >out
+  grep -q 'Invalid student details.' out
+  test ! -e students.txt
+)
+test "$(stat -c %a students.txt)" = '600'
+test "$(stat -c %a books.txt)" = '600'
+echo 'C++ student and library workflow, link rejection, terminal text and private file checks passed.'

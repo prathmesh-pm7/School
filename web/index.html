@@ -32,7 +32,7 @@
       <div><h1 id="pageTitle" tabindex="-1">Overview</h1><p id="pageDescription">Manage students and school library records in one place.</p></div>
       <div id="pageActions" class="page-actions"></div>
     </header>
-    <p class="demo-notice"><strong>Demo workspace.</strong> Use fictional records only. Your changes stay in this browser; no school database is connected.</p>
+    <p class="demo-notice"><strong>Demo workspace.</strong> Use fictional names and contact details only. Records are stored in this browser, not protected by an account or connected to a school database.</p>
     <p id="status" class="status" role="status" aria-live="polite"></p>
     <section id="overviewView" aria-labelledby="pageTitle">
       <div class="metrics" aria-label="Workspace summary">
@@ -81,12 +81,12 @@
     <footer>Learning project by Prathmesh Masurkar · <a href="https://github.com/prathmesh-pm7/school" target="_blank" rel="noopener noreferrer">Native C++ console version</a></footer>
   </main>
 </div>
-<dialog id="recordDialog" aria-labelledby="formTitle"><form id="recordForm">
+<dialog id="recordDialog" aria-labelledby="formTitle"><form id="recordForm" autocomplete="off">
   <header class="dialog-head"><div><h2 id="formTitle">Add student</h2><p id="formDescription">Enter the record details.</p></div><button id="cancelIcon" type="button" class="icon-button" aria-label="Close record form">×</button></header>
   <div id="fields" class="form-fields"></div><p id="error" role="alert"></p>
   <div class="form-actions"><button id="cancel" type="button" class="secondary">Cancel</button><button class="primary" type="submit" id="saveRecord">Save record</button></div>
 </form></dialog>
-<dialog id="loanDialog" aria-labelledby="loanTitle"><form id="loanForm">
+<dialog id="loanDialog" aria-labelledby="loanTitle"><form id="loanForm" autocomplete="off">
   <header class="dialog-head"><div><h2 id="loanTitle">Issue book</h2><p>Assign an available book to a student.</p></div><button type="button" id="closeLoan" class="icon-button" aria-label="Close issue form">×</button></header>
   <div class="form-fields">
     <label><span id="loanBookLabel">Book</span><select id="loanBook" aria-labelledby="loanBookLabel" required></select></label>
