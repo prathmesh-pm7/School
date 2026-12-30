@@ -1,6 +1,8 @@
 // Keep the original storage key so existing demo records survive upgrades.
 export const storageKey = 'school-demo-v1';
 export const version = 2;
+export const maxRecords = 1000;
+export const maxStorageLength = 1_000_000;
 export function localDay(date = new Date()) {
   return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
 }
@@ -28,7 +30,7 @@ export function sampleState(today=localDay()) {
   ]};
 }
 const clean = (value, label, limit=100) => {
-  if(typeof value!=='string'||!value.trim()||value.trim().length>limit) throw Error('Enter a valid '+label+'.');
+  if(typeof value!=='string'||!value.trim()||value.trim().length>limit||/[\u0000-\u001f\u007f-\u009f]/u.test(value)) throw Error('Enter a valid '+label+'.');
   return value.trim();
 };
 function studentId(raw) {
@@ -56,6 +58,7 @@ export function upsert(state,kind,raw,editingId=null) {
   if(editingId!==null&&!old) throw Error('Record not found.');
   const next=kind==='students'?student(raw):book(raw,old?.loan??null);
   if(old&&next.id!==old.id) throw Error('Record ID cannot be changed.');
+  if(!old&&records.length>=maxRecords) throw Error('Demo record limit reached.');
   if(records.some(x=>x.id===next.id&&x.id!==editingId)) throw Error('This ID already exists.');
   if(kind==='students'&&records.some(x=>x.id!==editingId&&x.roll===next.roll&&x.section===next.section))
     throw Error('This roll number is already used in the section.');
@@ -65,7 +68,8 @@ export function studentLoans(state,id) {
   return state.books.filter(book=>book.loan?.studentId===id);
 }
 export function remove(state,kind,id) {
-  const old=state[kind]?.find(x=>x.id===id);
+  if(!['students','books'].includes(kind)) throw Error('Unknown record type.');
+  const old=state[kind].find(x=>x.id===id);
   if(!old) throw Error('Record not found.');
   if(kind==='books'&&old.loan) throw Error('Return the book before deleting it.');
   if(kind==='students'&&studentLoans(state,id).length) throw Error('This student has active loans. Return all their books before removing the record.');
@@ -112,6 +116,7 @@ export function search(state,kind,query) {
 function validated(raw) {
   if(!raw||!Array.isArray(raw.students)||!Array.isArray(raw.books)||
      (raw.version!==undefined&&raw.version!==1&&raw.version!==version)) throw Error('Invalid or unsupported saved records.');
+  if(raw.students.length>maxRecords||raw.books.length>maxRecords) throw Error('Saved demo record limit exceeded.');
   const legacy=raw.version!==version;
   let state={version,students:[],books:[]};
   for(const x of raw.students) state=upsert(state,'students',x);
@@ -138,10 +143,13 @@ function validated(raw) {
 }
 export function loadState(storage) {
   const text=storage.getItem(storageKey);
+  if(text!==null&&text.length>maxStorageLength) throw Error('Saved demo storage limit exceeded.');
   return text===null?sampleState():validated(JSON.parse(text));
 }
 export function persist(storage,state) {
   // Validate before writing. A malformed update must not overwrite good records.
   const next=validated(state);
-  storage.setItem(storageKey,JSON.stringify(next));
+  const encoded=JSON.stringify(next);
+  if(encoded.length>maxStorageLength) throw Error('Demo storage limit reached.');
+  storage.setItem(storageKey,encoded);
 }

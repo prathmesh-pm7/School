@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sampleState,upsert,remove,issueBook,returnBook,loanStatus,studentLoans,summary,search,activeLoans,persist,loadState,storageKey,validDay,offsetDay} from '../web/model.mjs';
+import {sampleState,upsert,remove,issueBook,returnBook,loanStatus,studentLoans,summary,search,activeLoans,persist,loadState,storageKey,validDay,offsetDay,maxRecords,maxStorageLength} from '../web/model.mjs';
 const day='2026-12-26';
 const candidate={id:'s4',name:'Sample Learner',roll:'2',section:'B',phone:''};
 const storage=raw=>({raw,getItem(key){assert.equal(key,storageKey);return this.raw;},setItem(key,value){assert.equal(key,storageKey);this.raw=value;}});
@@ -65,4 +65,16 @@ test('invalid saved v2 data is rejected and does not overwrite valid records',()
  assert.throws(()=>persist(mock,invalid),/Invalid saved loan/);assert.equal(mock.raw,before);
  mock.raw=JSON.stringify(invalid);assert.throws(()=>loadState(mock),/Invalid saved loan/);
  mock.raw='{}';assert.throws(()=>loadState(mock),/Invalid or unsupported/);
+});
+
+test('control characters, oversized records and storage are denied without replacing valid data',()=>{
+ const state=sampleState(day),mock=storage(null);persist(mock,state);
+ const before=mock.raw;
+ assert.throws(()=>upsert(state,'students',{...candidate,name:'Injected\u001b[2J'}),/valid name/);
+ assert.throws(()=>upsert(state,'books',{id:6,title:'Invalid\nTitle',author:'Writer'}),/valid title/);
+ assert.throws(()=>remove(state,'__proto__','s1'),/Unknown record type/);
+ const over={...state,students:Array.from({length:maxRecords+1},(_,i)=>({...candidate,id:'x'+i,roll:i+1}))};
+ assert.throws(()=>persist(mock,over),/record limit/); assert.equal(mock.raw,before);
+ mock.raw=' '.repeat(maxStorageLength+1);
+ assert.throws(()=>loadState(mock),/storage limit/); assert.equal(mock.raw.length,maxStorageLength+1);
 });

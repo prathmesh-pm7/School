@@ -8,7 +8,7 @@ I built a student directory and a library catalog in C++, then explored what cha
 
 ## Try a checkout and return
 
-Use fictional records only. The demo saves data in this browser and has no authentication or shared database.
+Use fictional records only. The demo saves data in this browser and has no authentication or shared database. Do not enter real student names, contacts, or other personal information.
 
 1. Open **Students** and add a fictional student or choose an existing record.
 2. In **Library**, issue an available book to that student and choose a due date.
@@ -50,6 +50,12 @@ Linux/macOS: run `./students` or `./library`.
 Windows: run `students.exe` or `library.exe` from Command Prompt/PowerShell (PowerShell uses `./students.exe`).
 
 The console programs store data as quoted text in `students.txt` and `books.txt` in your working directory. These files are ignored by Git. Delete only your own local demo files if you want to restore initial sample records.
+
+## Security boundaries
+
+- The public browser demo does not send records to a server. The deployed security policy blocks third-party scripts, network requests, form submission, and embedding; camera, microphone, location, payment, and USB access are disabled. Displayed record values are rendered as text. Stored data is validated and bounded to prevent malformed or oversized records from being loaded or overwriting valid records.
+- Browser storage is **not encrypted or authenticated**. Anyone with access to this browser profile may be able to inspect or alter its data. Signing in with Google would not protect records stored in localStorage. The current demo has no shared database or privileged server operations, so there is no genuine server-side admin role. A real school deployment would require a protected backend, database access controls, and verified owner authorization; do not use the demo with real students.
+- Run the C++ programs in a trusted, private working directory with appropriate operating-system file permissions. They reject linked or non-regular record paths, do not follow pre-existing staging paths, and reject control characters in text. On Unix-like systems newly saved files are owner-readable/writable only; on Windows use a directory with appropriate account ACLs. Neither local console program provides account-level access control or encryption.
 
 ## Verification
 

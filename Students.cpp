@@ -15,7 +15,7 @@ class Students {
     std::filesystem::path file = "students.txt";
 public:
     Students() {
-        if (!std::filesystem::exists(file)) {
+        if (!school::existingRecord(file)) {
             records.emplace("s1", Student{"Demo Student",1,'A',""});
             return;
         }
@@ -30,6 +30,9 @@ public:
             if (!(record >> std::quoted(id) >> std::quoted(name) >> roll >> section >> std::quoted(phone))
                 || (record >> std::ws, !record.eof()))
                 throw std::runtime_error("Invalid students.txt format.");
+            for(const auto& [key,s]:records)
+                if(s.rollNo==roll&&s.section==section)
+                    throw std::runtime_error("Duplicate saved roll number.");
             if (!school::id(id) || !school::text(name) || roll <= 0 ||
                 section<'A' || section>'Z' || !school::phone(phone) ||
                 !records.emplace(id, Student{name,roll,section,phone}).second)
