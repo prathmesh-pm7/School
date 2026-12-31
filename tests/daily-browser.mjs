@@ -47,6 +47,29 @@ try{
       }
     };
     await page.goto(base);await layout();
+    // Selected B registrar layout: white horizontal desktop tabs, teal actions,
+    // side-by-side desktop counters and prioritised return schedule on phones.
+    const theme=await page.evaluate(()=>({
+      header:getComputedStyle(document.querySelector('.sidebar')).backgroundColor,
+      accent:getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
+      nav:getComputedStyle(document.querySelector('.sidebar nav')).position,
+      metrics:document.querySelector('.metrics').getBoundingClientRect().toJSON(),
+      returns:document.querySelector('.daily-loans').getBoundingClientRect().toJSON(),
+      lookup:document.querySelector('.lookup').getBoundingClientRect().toJSON(),
+      headerBox:document.querySelector('.sidebar').getBoundingClientRect().toJSON(),
+      clientWidth:document.documentElement.clientWidth
+    }));
+    assert.equal(theme.header,'rgb(255, 255, 255)');
+    assert.equal(theme.accent,'#087f83');
+    if(mobile){
+      assert.equal(theme.nav,'fixed');
+      assert(theme.returns.bottom<=theme.metrics.top,'mobile returns must come first');
+    }else{
+      assert(theme.headerBox.width>=theme.clientWidth-1,'desktop nav should span its viewport');
+      assert(Math.abs(theme.metrics.top-theme.returns.top)<2,'desktop counters should align');
+      assert(theme.metrics.right<=theme.returns.left,'desktop return strip should sit beside metrics');
+    }
+    assert(theme.lookup.top>=Math.max(theme.metrics.bottom,theme.returns.bottom),'lookup below summary counters');
     assert.equal(await page.locator('#overdueCount').textContent(),'1');
     assert.equal(await page.locator('#dueTodayCount').textContent(),'1');
     assert.equal(await page.locator('#dueWeekCount').textContent(),'1');
