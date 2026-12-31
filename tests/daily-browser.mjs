@@ -7,7 +7,9 @@ import {localDay,offsetDay,sampleState,issueBook,storageKey} from '../web/model.
 const root=resolve('web'),config=JSON.parse(await readFile(resolve(root,'vercel.json'),'utf8'));
 const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
 const headersFor=worker=>Object.fromEntries(config.headers.filter((x,i)=>worker?(x.source==='/(.*)'||x.source==='/sw.js'):i<2).flatMap(x=>x.headers).map(({key,value})=>[key,value]));
+let offlineNetwork=false;
 const server=createServer(async(req,res)=>{
+  if(offlineNetwork){res.destroy();return;}
   const path=new URL(req.url,'http://localhost').pathname;
   const file=resolve(root,path==='/'?'index.html':path.slice(1));
   if(!file.startsWith(root+'/')){res.writeHead(404).end();return;}
@@ -112,14 +114,15 @@ try{
     assert.equal(await page.locator('#dueTodayCount').textContent(),'1');
     await page.getByText('Ready offline',{exact:true}).waitFor();
     await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
-    await context.setOffline(true);
+    // Force both document and worker network requests to fail, as in release-browser.
+    offlineNetwork=true;await context.setOffline(true);
     await page.reload();
     assert.equal(await page.locator('#dueTodayCount').textContent(),'1');
     await page.getByRole('button',{name:'Due today 1',exact:true}).click();
     await page.getByText('New Mobile Demo',{exact:true}).waitFor();
     await layout();
     assert.deepEqual(errors,[]);
-    await context.close();
+    offlineNetwork=false;await context.close();
     console.log('Daily return windows, search handoff, touch controls, loan presets and offline persistence passed at '+width+'px.');
   }
 }finally{if(browser)await browser.close();server.close();}
