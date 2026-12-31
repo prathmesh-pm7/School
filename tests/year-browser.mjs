@@ -37,6 +37,12 @@ try{
     assert.equal(await page.locator('#bookRows tr').count(),20);
     assert.equal(await page.locator('#bookPage').textContent(),'Page 1 of 47');
     assert.equal(await page.locator('#bookPrev').isDisabled(),true);
+    await page.locator('#bookStatusFilter').selectOption('checked-out');
+    assert.equal(await page.locator('#bookRows tr').count(),20);
+    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#exportLoans').click()]);
+    const csv=await readFile(await download.path(),'utf8');
+    assert.equal(csv.trim().split('\r\n').length,report.active+1,'export must include all matching loans across pages');
+    await page.locator('#clearBooks').click();
     await page.locator('#bookNext').click();
     assert.equal(await page.locator('#bookPage').textContent(),'Page 2 of 47');
     assert.equal(await page.locator('#bookRows tr').count(),20);
@@ -87,6 +93,6 @@ try{
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     assert.deepEqual(errors,[]);
     offlineNetwork=false;await context.close();
-    console.log('Eight-year catalog, directory pagination, searchable checkout, return and offline reload passed at '+width+'px.');
+    console.log('Eight-year catalog, directory pagination, searchable checkout, all-pages export, return and offline reload passed at '+width+'px.');
   }
 }finally{if(browser)await browser.close();server.close();}

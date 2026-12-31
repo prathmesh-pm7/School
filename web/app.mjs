@@ -1,11 +1,12 @@
 import { version, sampleState, upsert, remove, issueBook, returnBook, search, loadState, persist,
-  localDay, offsetDay, loanStatus, loanDueWindow, borrowerName, activeLoans, studentLoans, summary } from './model.mjs';
+  localDay, offsetDay, loanStatus, loanDueWindow, borrowerName, activeLoans, studentLoans, summary, loanRegisterCsv } from './model.mjs';
 
 const $=id=>document.getElementById(id);
 let state,fault=false;
 let today=localDay(), view='overview', editId=null, editKind=null, confirmed=null;
 const views=['overview','students','library'];
 const pageSize=20,pages={student:1,book:1};
+let exportLoans=[];
 const text=(element,value)=>{element.textContent=String(value);return element;};
 const status=(message,error=false)=>{text($('status'),message);$('status').classList.toggle('error',error);};
 try{state=loadState(localStorage);}catch(error){
@@ -163,6 +164,9 @@ function renderLibrary() {
     ?(a.loan?.dueDate??'9999-12-31').localeCompare(b.loan?.dueDate??'9999-12-31')||a.title.localeCompare(b.title)||a.id-b.id
     :a.title.localeCompare(b.title)||a.id-b.id);
   const visible=pageRecords('book',matches,state.books.length,'books');
+  exportLoans=matches.filter(book=>book.loan);
+  $('exportLoans').disabled=fault||exportLoans.length===0;
+  $('exportLoans').setAttribute('title',exportLoans.length?'Download '+exportLoans.length+' matching active fictional loans':'No matching active loans to export');
   $('bookRows').replaceChildren();
   for(const book of visible){
     const row=node('tr');cell(row,'Book',titleCell(book.title,'#'+book.id+' · '+book.author));
@@ -305,6 +309,14 @@ for(const id of ['cancelLoan','closeLoan'])$(id).addEventListener('click',()=>$(
 for(const id of ['studentSearch','sectionFilter','studentLoanFilter'])$(id).addEventListener(id==='studentSearch'?'input':'change',()=>{pages.student=1;renderStudents();});
 for(const id of ['bookSearch','bookStatusFilter','borrowerFilter'])$(id).addEventListener(id==='bookSearch'?'input':'change',()=>{pages.book=1;renderLibrary();});
 $('clearStudents').addEventListener('click',clearStudents);$('clearBooks').addEventListener('click',clearBooks);
+$('exportLoans').addEventListener('click',()=>guard(()=>{
+  if(!exportLoans.length||fault)return;
+  const csv=loanRegisterCsv(state,exportLoans,localDay());
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  const link=node('a');link.href=url;link.download='school-fictional-loans-'+localDay()+'.csv';document.body.append(link);
+  try{link.click();status('Exported '+exportLoans.length+' fictional '+(exportLoans.length===1?'loan':'loans')+'.');}
+  finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+}));
 $('reset').addEventListener('click',()=>confirmAction('Reset demo data','Replace your local demo records and loans with the fictional sample records?','Reset demo data',()=>{
   const next=sampleState();
   try{persist(localStorage,next);}catch(error){throw Error('Browser storage is unavailable. No records were replaced.');}

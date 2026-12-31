@@ -13,7 +13,8 @@ Use fictional records only. The demo saves data in this browser and has no authe
 1. Open **Students** and add a fictional student or choose an existing record.
 2. In **Library**, issue an available book to that student and choose a due date.
 3. Check **Overview** for overdue loans, loans due today, and loans due in the next seven calendar days. Tap a count to open the filtered catalog, or use the quick lookup to find students and books. Follow a student’s loan count to find their books.
-4. Try removing the student while the book is out. The app blocks the deletion until you return the book.
+4. In Library, select a filter (for example Overdue) and use **Export loans** to download a fictional loan register; it includes matching active loans across every page, not contact numbers. The CSV is generated locally and works offline.
+5. Try removing the student while the book is out. The app blocks the deletion until you return the book.
 
 ## Two implementations
 

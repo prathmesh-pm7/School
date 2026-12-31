@@ -56,10 +56,16 @@ try{
     const todayRow=page.locator('#bookRows tr');
     assert.equal(await todayRow.count(),1);
     await todayRow.getByText('The Great Gatsby',{exact:true}).waitFor();
+    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#exportLoans').click()]);
+    const csv=await readFile(await download.path(),'utf8');
+    assert(download.suggestedFilename().startsWith('school-fictional-loans-'));
+    assert.equal(csv.trim().split('\r\n').length,2);
+    assert(csv.includes('The Great Gatsby')&&csv.includes('Due today')&&!csv.includes('1984'));
     await todayRow.getByRole('button',{name:'Return',exact:true}).click();
     await page.locator('#confirm').getByRole('button',{name:'Return book',exact:true}).click();
     await page.getByText('Book returned: The Great Gatsby.',{exact:true}).waitFor();
     assert.equal(await page.locator('#bookRows tr').count(),0);
+    assert.equal(await page.locator('#exportLoans').isDisabled(),true);
     await go('Overview');
     assert.equal(await page.locator('#dueTodayCount').textContent(),'0');
     await page.getByRole('button',{name:'Next 7 days 1',exact:true}).click();
@@ -121,9 +127,12 @@ try{
     await page.getByRole('button',{name:'Due today 1',exact:true}).click();
     await page.getByRole('heading',{name:'Library',level:1,exact:true}).waitFor();
     await page.locator('#bookRows').getByText('New Mobile Demo',{exact:true}).waitFor();
+    const [offlineDownload]=await Promise.all([page.waitForEvent('download'),page.locator('#exportLoans').click()]);
+    const offlineCsv=await readFile(await offlineDownload.path(),'utf8');
+    assert(offlineCsv.includes('New Mobile Demo')&&offlineCsv.includes('The Great Gatsby'));
     await layout();
     assert.deepEqual(errors,[]);
     offlineNetwork=false;await context.close();
-    console.log('Daily return windows, search handoff, touch controls, loan presets and offline persistence passed at '+width+'px.');
+    console.log('Daily return windows, search handoff, touch controls, loan presets, offline CSV export and persistence passed at '+width+'px.');
   }
 }finally{if(browser)await browser.close();server.close();}
