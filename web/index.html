@@ -10,7 +10,7 @@
 <script type="module" src="./app.mjs"></script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <meta name="theme-color" content="#243849">
+  <meta name="theme-color" content="#182c43">
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
@@ -91,7 +91,7 @@
         <label><span id="bookStatusLabel">Status</span><select id="bookStatusFilter" aria-labelledby="bookStatusLabel"><option value="all">All books</option><option value="available">Available</option><option value="checked-out">All checked out</option><option value="overdue">Overdue</option><option value="due-today">Due today</option><option value="due-week">Due in next 7 days</option></select></label>
         <label><span id="borrowerLabel">Borrower</span><select id="borrowerFilter" aria-labelledby="borrowerLabel"></select></label>
       </div>
-      <div class="list-note"><span id="bookResults"></span><button type="button" class="plain" id="clearBooks">Clear filters</button></div>
+      <div class="list-note"><span id="bookResults"></span><div class="list-actions"><button type="button" class="plain" id="clearBooks">Clear filters</button><button type="button" class="secondary compact export-loans" id="exportLoans" disabled>Export loans</button></div></div>
       <div class="table-wrap"><table class="record-table" aria-label="Library catalog"><thead><tr><th scope="col">Book</th><th scope="col">Status</th><th scope="col">Borrower</th><th scope="col">Due date</th><th scope="col">Actions</th></tr></thead><tbody id="bookRows"></tbody></table></div>
       <nav class="pagination" id="bookPagination" aria-label="library catalog pages" hidden>
         <button type="button" class="secondary" id="bookPrev">Previous</button><span id="bookPage" aria-live="polite"></span><button type="button" class="secondary" id="bookNext">Next</button>

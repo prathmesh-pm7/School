@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sampleState,upsert,remove,issueBook,returnBook,loanStatus,loanDueWindow,studentLoans,summary,search,activeLoans,persist,loadState,storageKey,validDay,offsetDay,maxRecords,maxStorageLength} from '../web/model.mjs';
+import {sampleState,upsert,remove,issueBook,returnBook,loanStatus,loanDueWindow,studentLoans,summary,search,activeLoans,persist,loadState,storageKey,validDay,offsetDay,maxRecords,maxStorageLength,loanRegisterCsv} from '../web/model.mjs';
 const day='2026-12-26';
 const candidate={id:'s4',name:'Sample Learner',roll:'2',section:'B',phone:''};
 const storage=raw=>({raw,getItem(key){assert.equal(key,storageKey);return this.raw;},setItem(key,value){assert.equal(key,storageKey);this.raw=value;}});
@@ -90,4 +90,20 @@ test('daily loan windows are mutually exclusive and respect calendar boundaries'
   assert.equal(loanDueWindow(book('2027-01-07'),today),'due-week');
   assert.equal(loanDueWindow(book('2027-01-08'),today),'later');
   assert.equal(loanDueWindow(book('2027-02-30'),today),'unknown');
+});
+
+test('fictional CSV exports only selected current loans and neutralizes spreadsheet formula cells',()=>{
+ let s=sampleState(day);
+ s=upsert(s,'students',{id:'new',name:'@SUM(1,2)',section:'Z',roll:1,phone:'1234567890'});
+ s=upsert(s,'books',{id:90,title:'=Formula "test", here',author:'Hidden Author'});
+ s=issueBook(s,90,'new',day,day);
+ const csv=loanRegisterCsv(s,[s.books.find(b=>b.id===90),s.books.find(b=>b.id===1)],day);
+ assert.equal(csv.trim().split('\r\n').length,2);
+ assert(csv.includes('"Fictional only"'));assert(csv.includes('"90"'));
+ assert(csv.includes('"\'=Formula ""test"", here"'));assert(csv.includes('"\'@SUM(1,2)"'));
+ assert(!csv.includes('Hidden Author'));assert(!csv.includes('1234567890'));
+ assert(!csv.includes('1984'));assert(csv.includes('"Due today"'));
+ const legacy={version:1,students:[],books:[{id:9,title:'Legacy book',author:'Demo',issued:true}]};
+ const migrated=loadState(storage(JSON.stringify(legacy)));
+ assert(loanRegisterCsv(migrated,migrated.books,day).includes('"Unknown due date"'));
 });

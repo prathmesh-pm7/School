@@ -113,6 +113,24 @@ export function borrowerName(state,book) {
 export function activeLoans(state) {
   return state.books.filter(x=>x.loan).sort((a,b)=>(a.loan.dueDate??'9999-12-31').localeCompare(b.loan.dueDate??'9999-12-31')||a.id-b.id);
 }
+// Export only current fictional loans matching the caller's selection.
+function csvCell(value) {
+  let safe=String(value??'');
+  // Spreadsheet formula injection can start with whitespace or a delimiter.
+  // Quote every field and prefix potentially executable text with an apostrophe.
+  if(/^[\s\uFEFF]*[=+@-]/u.test(safe)||/^[\t\r\n]/.test(safe))safe="'"+safe;
+  return '"'+safe.replace(/"/g,'""')+'"';
+}
+export function loanRegisterCsv(state,books,today=localDay()) {
+  const header=['Fictional demo','Book ID','Title','Borrower ID','Borrower','Borrowed on','Due date','Status'];
+  const selected=new Set(books.map(book=>book.id));
+  const rows=activeLoans(state).filter(book=>selected.has(book.id)).map(book=>{
+    const loan=book.loan,window=loanDueWindow(book,today);
+    return ['Fictional only',book.id,book.title,loan.studentId??'',borrowerName(state,book),loan.borrowedOn??'',loan.dueDate??'',
+      window==='overdue'?'Overdue':window==='due-today'?'Due today':window==='unknown'?'Unknown due date':'Checked out'];
+  });
+  return '\uFEFF'+[header,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n';
+}
 export function summary(state,today=localDay()) {
   const loans=activeLoans(state);
   return {students:state.students.length,books:state.books.length,onLoan:loans.length,
