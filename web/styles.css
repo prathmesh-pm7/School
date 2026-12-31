@@ -157,5 +157,5 @@ input[readonly]{color:var(--muted);background:#f5f7f5}
 /* Keep legal actions distinct from the credit and offline status on every screen. */
 footer{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px}
 footer .legal-links{display:flex;flex-wrap:wrap;gap:8px 16px}
-footer #offline-status:not(:empty){display:inline-flex;padding:3px 7px;background:#e8f0e9;border-radius:4px;color:var(--success)}
+footer #offline-status:not(:empty){display:inline-flex;padding:3px 7px;background:#eaf0ee;border-radius:4px;color:var(--muted)}
 @media(max-width:640px){footer{align-items:flex-start;flex-direction:column;gap:6px}footer .legal-links a{display:inline-flex;align-items:center;min-height:44px}}
