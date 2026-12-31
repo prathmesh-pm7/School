@@ -10,7 +10,7 @@
 <script type="module" src="./app.mjs"></script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <meta name="theme-color" content="#182c43">
+  <meta name="theme-color" content="#087f83">
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
@@ -38,10 +38,12 @@
     <p class="demo-notice"><strong>Demo workspace.</strong> Use fictional names and contact details only. Records are stored in this browser, not protected by an account or connected to a school database.</p>
     <p id="status" class="status" role="status" aria-live="polite"></p>
     <section id="overviewView" aria-labelledby="pageTitle">
-      <form id="quickLookup" class="panel lookup" role="search" aria-label="Find a record">
-        <label><span>Find a record</span><input id="quickQuery" type="search" placeholder="Name, book title or ID" autocomplete="off" enterkeyhint="search"></label>
-        <div class="lookup-actions"><button class="secondary" type="submit" name="lookup" value="students">Find students</button><button class="secondary" type="submit" name="lookup" value="books">Find books</button></div>
-      </form>
+      <div class="counter-summary">
+      <div class="metrics" aria-label="Workspace summary">
+        <button type="button" id="studentMetric" class="metric" data-action="students"><span>Students</span><strong id="studentCount">0</strong><small>View directory <span aria-hidden="true">→</span></small></button>
+        <button type="button" class="metric" data-action="library"><span>Books</span><strong id="bookCount">0</strong><small><span id="availableCount">0</span> available</small></button>
+        <button type="button" class="metric" data-action="loans"><span>Checked out</span><strong id="issuedCount">0</strong><small>View active loans <span aria-hidden="true">→</span></small></button>
+      </div>
       <div class="daily-loans" aria-label="Return schedule">
         <div class="daily-heading"><h2>Returns</h2><time id="dailyDate"></time></div>
         <div class="daily-buttons">
@@ -50,11 +52,11 @@
           <button type="button" data-action="due-week" class="daily-card next"><span>Next 7 days</span><strong id="dueWeekCount">0</strong></button>
         </div>
       </div>
-      <div class="metrics" aria-label="Workspace summary">
-        <button type="button" id="studentMetric" class="metric" data-action="students"><span>Students</span><strong id="studentCount">0</strong><small>View directory <span aria-hidden="true">→</span></small></button>
-        <button type="button" class="metric" data-action="library"><span>Books</span><strong id="bookCount">0</strong><small><span id="availableCount">0</span> available</small></button>
-        <button type="button" class="metric" data-action="loans"><span>Checked out</span><strong id="issuedCount">0</strong><small>View active loans <span aria-hidden="true">→</span></small></button>
       </div>
+      <form id="quickLookup" class="panel lookup" role="search" aria-label="Find a record">
+        <label><span>Find a record</span><input id="quickQuery" type="search" placeholder="Name, book title or ID" autocomplete="off" enterkeyhint="search"></label>
+        <div class="lookup-actions"><button class="secondary" type="submit" name="lookup" value="students">Find students</button><button class="secondary" type="submit" name="lookup" value="books">Find books</button></div>
+      </form>
       <div class="overview-grid">
         <section class="panel loans" aria-labelledby="loansTitle">
           <header class="panel-head"><div><h2 id="loansTitle">Active loans</h2><p>Earliest due dates first.</p></div><button type="button" class="secondary compact" data-action="loans">View all</button></header>
