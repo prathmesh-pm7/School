@@ -8,6 +8,9 @@
   <title>School</title>
 <link rel="stylesheet" href="./styles.css">
 <script type="module" src="./app.mjs"></script>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="theme-color" content="#243849">
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
@@ -78,7 +81,7 @@
       <div class="table-wrap"><table class="record-table" aria-label="Library catalog"><thead><tr><th scope="col">Book</th><th scope="col">Status</th><th scope="col">Borrower</th><th scope="col">Due date</th><th scope="col">Actions</th></tr></thead><tbody id="bookRows"></tbody></table></div>
       <div id="bookEmpty" class="empty" hidden><strong id="bookEmptyTitle"></strong><p id="bookEmptyText"></p><button type="button" id="bookEmptyAction" class="secondary"></button></div>
     </section>
-    <footer>Learning project by Prathmesh Masurkar · <a href="https://github.com/prathmesh-pm7/school" target="_blank" rel="noopener noreferrer">Native C++ console version</a></footer>
+    <footer>Learning project by Prathmesh Masurkar · <a href="https://github.com/prathmesh-pm7/school" target="_blank" rel="noopener noreferrer">Native C++ console version</a> <span class="legal-links"><a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms &amp; conditions</a></span> <span id="offline-status" role="status" aria-live="polite"></span></footer>
   </main>
 </div>
 <dialog id="recordDialog" aria-labelledby="formTitle"><form id="recordForm" autocomplete="off">
@@ -99,5 +102,6 @@
 <dialog id="confirm" aria-labelledby="confirmTitle"><form id="confirmForm" method="dialog">
   <h2 id="confirmTitle">Confirm action</h2><p id="confirmMessage"></p><div class="form-actions"><button value="cancel" class="secondary">Cancel</button><button id="confirmAction" class="danger" value="yes">Confirm</button></div>
 </form></dialog>
+  <script src="install.js" defer></script>
 </body>
 </html>

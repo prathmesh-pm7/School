@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "School",
+  "short_name": "School",
+  "description": "A local learning demo for student records, books and loans. Use fictional records only.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#243849",
+  "theme_color": "#243849",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
