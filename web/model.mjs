@@ -93,6 +93,18 @@ export function loanStatus(book,today=localDay()) {
   if(!book.loan) return 'available';
   return book.loan.dueDate&&book.loan.dueDate<today?'overdue':'checked-out';
 }
+// Keep date windows independent of status and the saved schema. Today is
+// excluded from the upcoming seven-day window; unknown legacy dates never count.
+export function loanDueWindow(book,today=localDay()) {
+  if(!book.loan) return 'none';
+  const due=book.loan.dueDate;
+  if(!validDay(due)||!validDay(today)) return 'unknown';
+  if(due<today) return 'overdue';
+  if(due===today) return 'due-today';
+  // Use calendar days, not elapsed time (DST does not affect this range).
+  const days=(Date.parse(due+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000;
+  return days<=7?'due-week':'later';
+}
 export function borrowerName(state,book) {
   if(!book.loan) return '';
   if(book.loan.legacy) return 'Unknown borrower';

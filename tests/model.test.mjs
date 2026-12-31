@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sampleState,upsert,remove,issueBook,returnBook,loanStatus,studentLoans,summary,search,activeLoans,persist,loadState,storageKey,validDay,offsetDay,maxRecords,maxStorageLength} from '../web/model.mjs';
+import {sampleState,upsert,remove,issueBook,returnBook,loanStatus,loanDueWindow,studentLoans,summary,search,activeLoans,persist,loadState,storageKey,validDay,offsetDay,maxRecords,maxStorageLength} from '../web/model.mjs';
 const day='2026-12-26';
 const candidate={id:'s4',name:'Sample Learner',roll:'2',section:'B',phone:''};
 const storage=raw=>({raw,getItem(key){assert.equal(key,storageKey);return this.raw;},setItem(key,value){assert.equal(key,storageKey);this.raw=value;}});
@@ -77,4 +77,17 @@ test('control characters, oversized records and storage are denied without repla
  assert.throws(()=>persist(mock,over),/record limit/); assert.equal(mock.raw,before);
  mock.raw=' '.repeat(maxStorageLength+1);
  assert.throws(()=>loadState(mock),/storage limit/); assert.equal(mock.raw.length,maxStorageLength+1);
+});
+
+test('daily loan windows are mutually exclusive and respect calendar boundaries',()=>{
+  const today='2026-12-31';
+  const book=dueDate=>({loan:{dueDate}});
+  assert.equal(loanDueWindow({loan:null},today),'none');
+  assert.equal(loanDueWindow({loan:{legacy:true,dueDate:null}},today),'unknown');
+  assert.equal(loanDueWindow(book('2026-12-30'),today),'overdue');
+  assert.equal(loanDueWindow(book(today),today),'due-today');
+  assert.equal(loanDueWindow(book('2027-01-01'),today),'due-week');
+  assert.equal(loanDueWindow(book('2027-01-07'),today),'due-week');
+  assert.equal(loanDueWindow(book('2027-01-08'),today),'later');
+  assert.equal(loanDueWindow(book('2027-02-30'),today),'unknown');
 });
