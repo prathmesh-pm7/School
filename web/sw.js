@@ -1,6 +1,6 @@
 // Cache only named public shell files. Never cache records, unknown paths, or other origins.
 const PREFIX = "school-app-shell-";
-const CACHE = PREFIX + "daily-mobile-v3";
+const CACHE = PREFIX + "school-counter-v4";
 const PATHS = ["./", "index.html", "privacy.html", "terms.html", "legal.css", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "install.js", "styles.css", "app.mjs", "model.mjs"];
 const URLS = PATHS.map(path => new URL(path, self.registration.scope).href);
 const ALLOWED = new Set(URLS);

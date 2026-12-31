@@ -130,26 +130,32 @@ function validated(raw) {
      (raw.version!==undefined&&raw.version!==1&&raw.version!==version)) throw Error('Invalid or unsupported saved records.');
   if(raw.students.length>maxRecords||raw.books.length>maxRecords) throw Error('Saved demo record limit exceeded.');
   const legacy=raw.version!==version;
-  let state={version,students:[],books:[]};
-  for(const x of raw.students) state=upsert(state,'students',x);
+  const state={version,students:[],books:[]};
+  const studentIds=new Set(),rolls=new Set(),bookIds=new Set();
+  for(const x of raw.students){
+    const next=student(x),roll=next.section+':'+next.roll;
+    if(studentIds.has(next.id))throw Error('This ID already exists.');
+    if(rolls.has(roll))throw Error('This roll number is already used in the section.');
+    studentIds.add(next.id);rolls.add(roll);state.students.push(next);
+  }
   for(const x of raw.books) {
-    state=upsert(state,'books',x);
+    const next=book(x);
+    if(bookIds.has(next.id))throw Error('This ID already exists.');
+    bookIds.add(next.id);
     let loan;
     if(legacy) {
       if(typeof x.issued!=='boolean') throw Error('Invalid saved borrowing status.');
-      // An old issued flag had no borrower or due date. Preserve that fact,
-      // but never invent a student or a date. The book can be returned normally.
       loan=x.issued?{legacy:true,studentId:null,borrowedOn:null,dueDate:null}:null;
     } else if(x.loan===null) loan=null;
     else if(x.loan?.legacy===true&&x.loan.studentId===null&&x.loan.borrowedOn===null&&x.loan.dueDate===null)
       loan={legacy:true,studentId:null,borrowedOn:null,dueDate:null};
     else {
       const v=x.loan;
-      if(!v||!state.students.some(s=>s.id===v.studentId)||!validDay(v.borrowedOn)||!validDay(v.dueDate)||v.dueDate<v.borrowedOn)
+      if(!v||!studentIds.has(v.studentId)||!validDay(v.borrowedOn)||!validDay(v.dueDate)||v.dueDate<v.borrowedOn)
         throw Error('Invalid saved loan. No records were changed.');
       loan={studentId:v.studentId,borrowedOn:v.borrowedOn,dueDate:v.dueDate};
     }
-    state={...state,books:state.books.map(b=>b.id===Number(x.id)?{...b,loan}:b)};
+    state.books.push({...next,loan});
   }
   return state;
 }

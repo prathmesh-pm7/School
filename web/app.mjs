@@ -5,6 +5,7 @@ const $=id=>document.getElementById(id);
 let state,fault=false;
 let today=localDay(), view='overview', editId=null, editKind=null, confirmed=null;
 const views=['overview','students','library'];
+const pageSize=20,pages={student:1,book:1};
 const text=(element,value)=>{element.textContent=String(value);return element;};
 const status=(message,error=false)=>{text($('status'),message);$('status').classList.toggle('error',error);};
 try{state=loadState(localStorage);}catch(error){
@@ -91,6 +92,23 @@ function renderOverview(){
   }
   for(const el of document.querySelectorAll('.quick-buttons button'))el.disabled=fault;
 }
+function pageRecords(prefix,matches,total,noun) {
+  const count=matches.length,last=Math.max(1,Math.ceil(count/pageSize));
+  const current=pages[prefix]=Math.max(1,Math.min(pages[prefix],last));
+  const start=(current-1)*pageSize,end=Math.min(start+pageSize,count);
+  text($(prefix+'Results'),count>pageSize? (start+1)+'–'+end+' of '+count+' matching '+noun:count+' of '+total+' '+noun);
+  $(prefix+'Pagination').hidden=last===1;
+  text($(prefix+'Page'),'Page '+current+' of '+last);
+  $(prefix+'Prev').disabled=current===1;
+  $(prefix+'Next').disabled=current===last;
+  return matches.slice(start,end);
+}
+for(const [prefix,renderPage] of [['student',renderStudents],['book',renderLibrary]]){
+  for(const [suffix,delta] of [['Prev',-1],['Next',1]])$(prefix+suffix).addEventListener('click',()=>{
+    pages[prefix]+=delta;renderPage();
+    $(prefix+'Results').scrollIntoView({block:'start'});
+  });
+}
 function emptyModule(prefix,all,filtered,kind){
   const empty=$(prefix+'Empty');empty.hidden=filtered.length>0;
   $(prefix+'Rows').closest('.table-wrap').hidden=filtered.length===0;
@@ -113,9 +131,9 @@ function renderStudents() {
     .filter(x=>(section==='all'||x.section===section)&&
        (loanFilter==='all'||(studentLoans(state,x.id).length>0)===(loanFilter==='active')))
     .sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id,undefined,{numeric:true}));
-  text($('studentResults'),matches.length+' of '+state.students.length+' students');
+  const visible=pageRecords('student',matches,state.students.length,'students');
   $('studentRows').replaceChildren();
-  for(const item of matches){
+  for(const item of visible){
     const row=node('tr'),loans=studentLoans(state,item.id);cell(row,'Student',titleCell(item.name,item.id));
     cell(row,'Roll no.',item.roll);cell(row,'Section',item.section);cell(row,'Contact',item.phone||'—','cell-muted');
     cell(row,'Active loans',loans.length?button(String(loans.length)+' active',()=>goLibrary('checked-out',item.id),'loan-count'):node('span','cell-muted','None'));
@@ -144,9 +162,9 @@ function renderLibrary() {
   }).sort((a,b)=>['checked-out','overdue','due-today','due-week'].includes(filter)
     ?(a.loan?.dueDate??'9999-12-31').localeCompare(b.loan?.dueDate??'9999-12-31')||a.title.localeCompare(b.title)||a.id-b.id
     :a.title.localeCompare(b.title)||a.id-b.id);
-  text($('bookResults'),matches.length+' of '+state.books.length+' books');
+  const visible=pageRecords('book',matches,state.books.length,'books');
   $('bookRows').replaceChildren();
-  for(const book of matches){
+  for(const book of visible){
     const row=node('tr');cell(row,'Book',titleCell(book.title,'#'+book.id+' · '+book.author));
     cell(row,'Status',badge(book));cell(row,'Borrower',borrowerNode(book));cell(row,'Due date',dueNode(book));
     const actions=node('div','row-actions');
@@ -159,8 +177,8 @@ function renderLibrary() {
   emptyModule('book',state.books,matches,'books');
 }
 function render() {renderOverview();renderStudents();renderLibrary();}
-function clearStudents(){ $('studentSearch').value='';$('sectionFilter').value='all';$('studentLoanFilter').value='all';renderStudents();}
-function clearBooks(){ $('bookSearch').value='';$('bookStatusFilter').value='all';$('borrowerFilter').value='all';renderLibrary();}
+function clearStudents(){ pages.student=1;$('studentSearch').value='';$('sectionFilter').value='all';$('studentLoanFilter').value='all';renderStudents();}
+function clearBooks(){ pages.book=1;$('bookSearch').value='';$('bookStatusFilter').value='all';$('borrowerFilter').value='all';renderLibrary();}
 function go(viewName){
   if(location.hash!=='#'+viewName)location.hash=viewName;else route();
 }
@@ -245,20 +263,26 @@ $('recordForm').addEventListener('submit',event=>{
   }catch(error){text($('error'),error.message);}
 });
 for(const id of ['cancel','cancelIcon'])$(id).addEventListener('click',()=>$('recordDialog').close());
+function refreshLoanChoices(){
+  const bookQuery=$('loanBookQuery').value.trim(),studentQuery=$('loanStudentQuery').value.trim();
+  const books=search(state,'books',bookQuery).filter(b=>!b.loan).sort((a,b)=>a.title.localeCompare(b.title));
+  const matches=new Set(search(state,'students',studentQuery).map(s=>s.id));
+  const students=sortedStudents().filter(s=>matches.has(s.id));
+  options($('loanBook'),[['','Select a book'],...books.map(b=>[b.id,b.title+' (#'+b.id+')'])],'');
+  options($('loanStudent'),[['','Select a student'],...students.map(s=>[s.id,s.name+' ('+s.id+')'])],'');
+  text($('loanMatchNote'),books.length+' available '+(books.length===1?'book':'books')+' · '+students.length+' matching '+(students.length===1?'student':'students'));
+  $('saveLoan').disabled=!books.length||!students.length;
+}
+for(const id of ['loanBookQuery','loanStudentQuery'])$(id).addEventListener('input',refreshLoanChoices);
 function openLoan(id=null) {
   if(fault)return;
-  const books=state.books.filter(x=>!x.loan).sort((a,b)=>a.title.localeCompare(b.title));
-  $('loanBook').replaceChildren();option($('loanBook'),'','Select a book');
-  for(const book of books)option($('loanBook'),book.id,book.title+' (#'+book.id+')');
-  if(id!==null&&books.some(b=>b.id===id))$('loanBook').value=String(id);
-  else $('loanBook').value='';
-  $('loanStudent').replaceChildren();option($('loanStudent'),'','Select a student');
-  for(const s of sortedStudents())option($('loanStudent'),s.id,s.name+' ('+s.id+')');
-  $('loanStudent').value='';
+  $('loanBookQuery').value='';$('loanStudentQuery').value='';
+  $('loanBook').value='';$('loanStudent').value='';
+  refreshLoanChoices();
+  if(id!==null&&state.books.some(b=>b.id===id&&!b.loan))$('loanBook').value=String(id);
   today=localDay();$('loanDueDate').min=today;$('loanDueDate').value=offsetDay(today,14);syncLoanPresets();
-  text($('loanError'),!books.length?'No available books. Return a loan or add a book first.':!state.students.length?'Add a student before issuing books.':'');
-  $('saveLoan').disabled=!books.length||!state.students.length;
-  $('loanDialog').showModal();(id!==null?$('loanStudent'):$('loanBook')).focus();
+  text($('loanError'),!state.books.some(b=>!b.loan)?'No available books. Return a loan or add a book first.':!state.students.length?'Add a student before issuing books.':'');
+  $('loanDialog').showModal();(id!==null?$('loanStudentQuery'):$('loanBookQuery')).focus();
 }
 function syncLoanPresets(){
   const start=localDay();
@@ -278,8 +302,8 @@ $('loanForm').addEventListener('submit',event=>{
   }catch(error){text($('loanError'),error.message);}
 });
 for(const id of ['cancelLoan','closeLoan'])$(id).addEventListener('click',()=>$('loanDialog').close());
-for(const id of ['studentSearch','sectionFilter','studentLoanFilter'])$(id).addEventListener(id==='studentSearch'?'input':'change',renderStudents);
-for(const id of ['bookSearch','bookStatusFilter','borrowerFilter'])$(id).addEventListener(id==='bookSearch'?'input':'change',renderLibrary);
+for(const id of ['studentSearch','sectionFilter','studentLoanFilter'])$(id).addEventListener(id==='studentSearch'?'input':'change',()=>{pages.student=1;renderStudents();});
+for(const id of ['bookSearch','bookStatusFilter','borrowerFilter'])$(id).addEventListener(id==='bookSearch'?'input':'change',()=>{pages.book=1;renderLibrary();});
 $('clearStudents').addEventListener('click',clearStudents);$('clearBooks').addEventListener('click',clearBooks);
 $('reset').addEventListener('click',()=>confirmAction('Reset demo data','Replace your local demo records and loans with the fictional sample records?','Reset demo data',()=>{
   const next=sampleState();

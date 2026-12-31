@@ -90,3 +90,10 @@ Prathmesh Masurkar — [GitHub](https://github.com/prathmesh-pm7)
 Open online once, wait for “Ready offline”, and use your browser’s Install app or Add to Home Screen option. The offline cache contains only public app files. The site keeps its existing local-storage data in the same browser profile.
 
 This is a web release, not an Android store release. Before any store submission, validate the packaged Android build on devices, app-specific Data safety declarations, current target SDK/signing and developer account requirements, store content/ratings and the current privacy/terms language. Confirm minimum functionality under [Google Play’s policies](https://support.google.com/googleplay/android-developer/answer/18977446). Review privacy disclosures against actual hosting settings; no Play Store approval is implied.
+
+
+### Long-running fictional school simulation
+
+Run `node tests/year-model.mjs` for the deterministic eight-year school ledger simulation (2,922 days, school-week and holiday closures, morning overdue reconciliation, midday search/checkout, and weekly reloads). It uses synthetic records only, checks roster turnover and safe deletion, and never connects to a live database. Run `node tests/year-browser.mjs` with Playwright Chromium installed for the 320/390/1366 px browser test using the year-eight fixture.
+
+The directory and catalog show 20 records per page, with results counted before pagination. The checkout dialog supports narrowing available books and borrowers by name or ID without loading real student data. Storage remains browser-local and capped at 1,000 students and 1,000 books; this remains a learning/demo app rather than an institutional student-record system.
