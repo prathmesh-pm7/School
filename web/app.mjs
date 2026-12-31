@@ -1,5 +1,5 @@
 import { version, sampleState, upsert, remove, issueBook, returnBook, search, loadState, persist,
-  localDay, offsetDay, loanStatus, borrowerName, activeLoans, studentLoans, summary } from './model.mjs';
+  localDay, offsetDay, loanStatus, loanDueWindow, borrowerName, activeLoans, studentLoans, summary } from './model.mjs';
 
 const $=id=>document.getElementById(id);
 let state,fault=false;
@@ -32,8 +32,8 @@ function dueNode(book){
   time.dateTime=book.loan.dueDate;return time;
 }
 function badge(book) {
-  const kind=loanStatus(book,today);
-  return node('span','badge '+kind,kind==='available'?'Available':kind==='overdue'?'Overdue':'Checked out');
+  const kind=loanStatus(book,today),window=loanDueWindow(book,today);
+  return node('span','badge '+(window==='due-today'?'due-today':kind),window==='due-today'?'Due today':kind==='available'?'Available':kind==='overdue'?'Overdue':'Checked out');
 }
 function borrowerNode(book){
   if(!book.loan)return node('span','cell-muted','—');
@@ -75,8 +75,9 @@ function renderOverview(){
   const totals=summary(state,today),loans=activeLoans(state);
   text($('studentCount'),totals.students);text($('bookCount'),totals.books);text($('availableCount'),totals.available);
   text($('issuedCount'),totals.onLoan);text($('overdueCount'),totals.overdue);
-  text($('overdueHint'),totals.overdue?'Awaiting return':'No overdue books');
-  $('overdueMetric').classList.toggle('needs-attention',totals.overdue>0);
+  text($('dueTodayCount'),loans.filter(b=>loanDueWindow(b,today)==='due-today').length);
+  text($('dueWeekCount'),loans.filter(b=>loanDueWindow(b,today)==='due-week').length);
+  text($('dailyDate'),formatDate(today));$('dailyDate').dateTime=today;
   text($('inventoryRatio'),totals.available+' / '+totals.books);
   const pct=totals.books?Math.round(100*totals.available/totals.books):0;
   $('inventoryBar').style.width=pct+'%';$('inventoryProgress').setAttribute('aria-valuenow',String(pct));
@@ -136,11 +137,13 @@ function renderLibrary() {
   const matches=search(state,'books',$('bookSearch').value).filter(book=>{
     if(filter==='available'&&book.loan)return false;
     if(filter==='checked-out'&&!book.loan)return false;
-    if(filter==='overdue'&&loanStatus(book,today)!=='overdue')return false;
+    if(['overdue','due-today','due-week'].includes(filter)&&loanDueWindow(book,today)!==filter)return false;
     if(borrower==='legacy')return Boolean(book.loan?.legacy);
     if(borrower!=='all'&&book.loan?.studentId!==borrower.slice(8))return false;
     return true;
-  }).sort((a,b)=>a.title.localeCompare(b.title)||a.id-b.id);
+  }).sort((a,b)=>['checked-out','overdue','due-today','due-week'].includes(filter)
+    ?(a.loan?.dueDate??'9999-12-31').localeCompare(b.loan?.dueDate??'9999-12-31')||a.title.localeCompare(b.title)||a.id-b.id
+    :a.title.localeCompare(b.title)||a.id-b.id);
   text($('bookResults'),matches.length+' of '+state.books.length+' books');
   $('bookRows').replaceChildren();
   for(const book of matches){
@@ -169,7 +172,7 @@ function pageButton(label,action,style='primary'){
   return button(label,()=>handle(action),style,fault);
 }
 function route(){
-  const next=location.hash.slice(1);view=views.includes(next)?next:'overview';
+  const next=location.hash.slice(1),previous=view;view=views.includes(next)?next:'overview';
   const title={overview:'Overview',students:'Students',library:'Library'}[view];
   const desc={overview:'Manage students and school library records in one place.',students:'Maintain the student directory and see current borrowing activity.',library:'Manage the catalog, issue books and monitor due dates.'}[view];
   text($('pageTitle'),title);text($('pageDescription'),desc);document.title=title+' | School';
@@ -179,18 +182,28 @@ function route(){
   if(view==='students')$('pageActions').append(pageButton('Add student','new-student'));
   if(view==='library')$('pageActions').append(pageButton('Add book','new-book','secondary'),pageButton('Issue book','issue'));
   render();
+  if(previous!==view){window.scrollTo(0,0);$('pageTitle').focus({preventScroll:true});}
 }
 function handle(action){
   if(action==='students'){clearStudents();go('students');}
   else if(action==='library')goLibrary();
   else if(action==='loans')goLibrary('checked-out');
-  else if(action==='overdue')goLibrary('overdue');
+  else if(['overdue','due-today','due-week'].includes(action))goLibrary(action);
   else if(action==='new-student')openRecord('students');
   else if(action==='new-book')openRecord('books');
   else if(action==='issue')openLoan();
 }
 document.addEventListener('click',event=>{const action=event.target.closest('[data-action]');if(action&&!action.disabled)handle(action.dataset.action);});
 window.addEventListener('hashchange',route);
+$('quickLookup').addEventListener('submit',event=>{
+  event.preventDefault();
+  const query=$('quickQuery').value.trim();
+  if(event.submitter?.value==='books'){
+    clearBooks();$('bookSearch').value=query;renderLibrary();go('library');
+  }else{
+    clearStudents();$('studentSearch').value=query;renderStudents();go('students');
+  }
+});
 const fields={
  students:[['id','Student ID','text',true,24],['name','Name','text',true,100],['roll','Roll number','number',true],['section','Section (A-Z)','text',true,1],['phone','Contact number (optional)','tel',false,24]],
  books:[['id','Book ID','number',true],['title','Title','text',true,100],['author','Author','text',true,100]]
@@ -209,6 +222,10 @@ function openRecord(kind,item=null){
   for(const [key,label,type,required,max] of fields[kind]){
     const l=node('label');l.htmlFor='field-'+key;l.append(node('span','',label));
     const input=node('input');input.id='field-'+key;input.name=key;input.type=type;input.required=required;
+    if(type==='number')input.inputMode='numeric';
+    if(key==='section'){input.autocapitalize='characters';input.spellcheck=false;}
+    if(key==='id'){input.autocapitalize='off';input.spellcheck=false;}
+    if(key==='name'||key==='title'||key==='author')input.autocapitalize='words';
     if(max)input.maxLength=max;if(type==='number'){input.min='1';input.max='2147483647';input.step='1';}
     input.value=item?.[key]??(key==='id'?suggestedId(kind):'');
     if(item&&key==='id')input.readOnly=true;
@@ -238,11 +255,20 @@ function openLoan(id=null) {
   $('loanStudent').replaceChildren();option($('loanStudent'),'','Select a student');
   for(const s of sortedStudents())option($('loanStudent'),s.id,s.name+' ('+s.id+')');
   $('loanStudent').value='';
-  today=localDay();$('loanDueDate').min=today;$('loanDueDate').value=offsetDay(today,14);
+  today=localDay();$('loanDueDate').min=today;$('loanDueDate').value=offsetDay(today,14);syncLoanPresets();
   text($('loanError'),!books.length?'No available books. Return a loan or add a book first.':!state.students.length?'Add a student before issuing books.':'');
   $('saveLoan').disabled=!books.length||!state.students.length;
   $('loanDialog').showModal();(id!==null?$('loanStudent'):$('loanBook')).focus();
 }
+function syncLoanPresets(){
+  const start=localDay();
+  for(const b of document.querySelectorAll('[data-loan-days]'))
+    b.setAttribute('aria-pressed',String($('loanDueDate').value===offsetDay(start,Number(b.dataset.loanDays))));
+}
+for(const b of document.querySelectorAll('[data-loan-days]'))b.addEventListener('click',()=>{
+  $('loanDueDate').value=offsetDay(localDay(),Number(b.dataset.loanDays));syncLoanPresets();
+});
+$('loanDueDate').addEventListener('input',syncLoanPresets);
 $('loanForm').addEventListener('submit',event=>{
   event.preventDefault();
   try{

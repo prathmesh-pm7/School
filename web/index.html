@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Manage student records and library loans in a browser demo, or explore the original C++ console programs.">
 <link rel="canonical" href="https://schoolbyprathmesh.vercel.app/">
   <title>School</title>
@@ -38,11 +38,22 @@
     <p class="demo-notice"><strong>Demo workspace.</strong> Use fictional names and contact details only. Records are stored in this browser, not protected by an account or connected to a school database.</p>
     <p id="status" class="status" role="status" aria-live="polite"></p>
     <section id="overviewView" aria-labelledby="pageTitle">
+      <form id="quickLookup" class="panel lookup" role="search" aria-label="Find a record">
+        <label><span>Find a record</span><input id="quickQuery" type="search" placeholder="Name, book title or ID" autocomplete="off" enterkeyhint="search"></label>
+        <div class="lookup-actions"><button class="secondary" type="submit" name="lookup" value="students">Find students</button><button class="secondary" type="submit" name="lookup" value="books">Find books</button></div>
+      </form>
+      <div class="daily-loans" aria-label="Return schedule">
+        <div class="daily-heading"><h2>Returns</h2><time id="dailyDate"></time></div>
+        <div class="daily-buttons">
+          <button type="button" data-action="overdue" class="daily-card past" id="overdueMetric"><span>Overdue</span><strong id="overdueCount">0</strong></button>
+          <button type="button" data-action="due-today" class="daily-card current"><span>Due today</span><strong id="dueTodayCount">0</strong></button>
+          <button type="button" data-action="due-week" class="daily-card next"><span>Next 7 days</span><strong id="dueWeekCount">0</strong></button>
+        </div>
+      </div>
       <div class="metrics" aria-label="Workspace summary">
         <button type="button" id="studentMetric" class="metric" data-action="students"><span>Students</span><strong id="studentCount">0</strong><small>View directory <span aria-hidden="true">→</span></small></button>
         <button type="button" class="metric" data-action="library"><span>Books</span><strong id="bookCount">0</strong><small><span id="availableCount">0</span> available</small></button>
         <button type="button" class="metric" data-action="loans"><span>Checked out</span><strong id="issuedCount">0</strong><small>View active loans <span aria-hidden="true">→</span></small></button>
-        <button type="button" class="metric" data-action="overdue" id="overdueMetric"><span>Overdue</span><strong id="overdueCount">0</strong><small id="overdueHint">No overdue books</small></button>
       </div>
       <div class="overview-grid">
         <section class="panel loans" aria-labelledby="loansTitle">
@@ -74,7 +85,7 @@
     <section id="libraryView" class="panel directory" hidden aria-labelledby="pageTitle">
       <div class="filters">
         <label class="search-field"><span>Search library</span><input id="bookSearch" type="search" placeholder="Title, author, ID or borrower" autocomplete="off"></label>
-        <label><span id="bookStatusLabel">Status</span><select id="bookStatusFilter" aria-labelledby="bookStatusLabel"><option value="all">All books</option><option value="available">Available</option><option value="checked-out">All checked out</option><option value="overdue">Overdue</option></select></label>
+        <label><span id="bookStatusLabel">Status</span><select id="bookStatusFilter" aria-labelledby="bookStatusLabel"><option value="all">All books</option><option value="available">Available</option><option value="checked-out">All checked out</option><option value="overdue">Overdue</option><option value="due-today">Due today</option><option value="due-week">Due in next 7 days</option></select></label>
         <label><span id="borrowerLabel">Borrower</span><select id="borrowerFilter" aria-labelledby="borrowerLabel"></select></label>
       </div>
       <div class="list-note"><span id="bookResults"></span><button type="button" class="plain" id="clearBooks">Clear filters</button></div>
@@ -95,6 +106,11 @@
     <label><span id="loanBookLabel">Book</span><select id="loanBook" aria-labelledby="loanBookLabel" required></select></label>
     <label><span id="loanStudentLabel">Student</span><select id="loanStudent" aria-labelledby="loanStudentLabel" required></select></label>
     <label><span>Due date</span><input id="loanDueDate" type="date" required></label>
+    <div class="due-presets" role="group" aria-label="Loan length">
+      <button type="button" class="secondary compact" data-loan-days="7" aria-pressed="false">7 days</button>
+      <button type="button" class="secondary compact" data-loan-days="14" aria-pressed="true">14 days</button>
+      <button type="button" class="secondary compact" data-loan-days="30" aria-pressed="false">30 days</button>
+    </div>
   </div>
   <p id="loanError" role="alert"></p>
   <div class="form-actions"><button id="cancelLoan" type="button" class="secondary">Cancel</button><button type="submit" class="primary" id="saveLoan">Issue book</button></div>

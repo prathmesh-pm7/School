@@ -12,7 +12,7 @@ Use fictional records only. The demo saves data in this browser and has no authe
 
 1. Open **Students** and add a fictional student or choose an existing record.
 2. In **Library**, issue an available book to that student and choose a due date.
-3. Check **Overview** for the loan in due-date order. Follow the student’s loan count to find their books.
+3. Check **Overview** for overdue loans, loans due today, and loans due in the next seven calendar days. Tap a count to open the filtered catalog, or use the quick lookup to find students and books. Follow a student’s loan count to find their books.
 4. Try removing the student while the book is out. The app blocks the deletion until you return the book.
 
 ## Two implementations
@@ -72,6 +72,8 @@ The [model tests](tests/model.test.mjs) cover duplicate records, loan rules, ove
 npm install --no-save --no-package-lock playwright@1.66.1
 npx playwright install chromium
 node tests/browser.mjs
+node tests/release-browser.mjs
+node tests/daily-browser.mjs
 ```
 
 GitHub Actions runs the native C++ workflow, JavaScript model tests and Chromium browser checks.
