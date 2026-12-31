@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {resolve,extname} from 'node:path';
+import {storageKey} from '../web/model.mjs';
+import {simulateYear} from './year-model.mjs';
+const root=resolve('web'),config=JSON.parse(await readFile(resolve(root,'vercel.json'),'utf8'));
+const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
+const headersFor=worker=>Object.fromEntries(config.headers.filter((x,i)=>worker?(x.source==='/(.*)'||x.source==='/sw.js'):i<2).flatMap(x=>x.headers).map(({key,value})=>[key,value]));
+let offlineNetwork=false;
+const server=createServer(async(req,res)=>{
+  if(offlineNetwork){res.destroy();return;}
+  const path=new URL(req.url,'http://localhost').pathname;
+  const file=resolve(root,path==='/'?'index.html':path.slice(1));
+  if(!file.startsWith(root+'/')){res.writeHead(404).end();return;}
+  try{const data=await readFile(file);
+    for(const [key,value] of Object.entries(headersFor(path==='/sw.js')))res.setHeader(key,value);
+    res.setHeader('Content-Type',mime[extname(file)]??'application/octet-stream');res.end(data);
+  }catch{res.writeHead(404).end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const base='http://127.0.0.1:'+server.address().port;
+let browser;
+try{
+  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+  const {state,report}=simulateYear();console.log('Synthetic eight-year fixture:',JSON.stringify(report));
+  const available=state.books.find(b=>!b.loan),student=state.students.at(-1);
+  for(const width of [320,390,1366]){
+    const mobile=width<641;
+    const context=await browser.newContext({viewport:{width,height:mobile?700:900},...(mobile?{isMobile:true,hasTouch:true,deviceScaleFactor:1}:{})});
+    await context.addInitScript(({key,records})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(records));},{key:storageKey,records:state});
+    const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+    page.setDefaultTimeout(15000);
+    await page.goto(base+'/#library');
+    await page.getByRole('heading',{name:'Library',level:1}).waitFor();
+    assert.equal(await page.locator('#bookRows tr').count(),20);
+    assert.equal(await page.locator('#bookPage').textContent(),'Page 1 of 47');
+    assert.equal(await page.locator('#bookPrev').isDisabled(),true);
+    await page.locator('#bookNext').click();
+    assert.equal(await page.locator('#bookPage').textContent(),'Page 2 of 47');
+    assert.equal(await page.locator('#bookRows tr').count(),20);
+    await page.locator('#bookSearch').fill('Library Copy 930');
+    assert.equal(await page.locator('#bookRows tr').count(),1);
+    assert.equal(await page.locator('#bookPagination').isVisible(),false);
+    await page.locator('#clearBooks').click();
+    assert.equal(await page.locator('#bookPage').textContent(),'Page 1 of 47');
+    await page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('link',{name:'Students'}).click();
+    await page.getByRole('heading',{name:'Students',level:1}).waitFor();
+    assert.equal(await page.locator('#studentRows tr').count(),20);
+    assert.equal(await page.locator('#studentPage').textContent(),'Page 1 of 12');
+    await page.locator('#studentNext').click();
+    assert.equal(await page.locator('#studentPage').textContent(),'Page 2 of 12');
+    await page.locator('#studentSearch').fill(student.id);
+    assert.equal(await page.locator('#studentRows tr').count(),1);
+    await page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('link',{name:'Overview'}).click();
+    await page.getByRole('button',{name:'Issue book',exact:true}).click();
+    const loan=page.locator('#loanDialog');
+    await loan.locator('#loanBookQuery').fill(available.title);
+    assert.equal(await loan.locator('#loanBook option').count(),2);
+    await loan.locator('#loanBook').selectOption(String(available.id));
+    await loan.locator('#loanStudentQuery').fill(student.id);
+    assert.equal(await loan.locator('#loanStudent option').count(),2);
+    await loan.locator('#loanStudent').selectOption(student.id);
+    await loan.locator('#loanStudentQuery').fill('no such fictional student');
+    assert.equal(await loan.locator('#saveLoan').isDisabled(),true);
+    await loan.locator('#loanStudentQuery').fill(student.id);
+    await loan.locator('#loanStudent').selectOption(student.id);
+    assert.equal(await loan.locator('#loanBook').inputValue(),String(available.id));
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await loan.getByRole('button',{name:'Issue book',exact:true}).click();
+    await page.getByText('Book issued: '+available.title+'.',{exact:true}).waitFor();
+    await page.locator('#quickQuery').fill(available.title);
+    await page.getByRole('button',{name:'Find books',exact:true}).click();
+    await page.getByRole('heading',{name:'Library',level:1}).waitFor();
+    await page.locator('#bookRows').getByText(student.name,{exact:true}).waitFor();
+    await page.getByText('Ready offline',{exact:true}).waitFor();
+    await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
+    offlineNetwork=true;await context.setOffline(true);await page.reload();
+    await page.locator('#bookSearch').fill(available.title);
+    await page.locator('#bookRows').getByText(student.name,{exact:true}).waitFor();
+    await page.locator('#bookRows').getByRole('button',{name:'Return',exact:true}).click();
+    await page.locator('#confirm').getByRole('button',{name:'Return book',exact:true}).click();
+    await page.getByText('Book returned: '+available.title+'.',{exact:true}).waitFor();
+    await page.reload();await page.locator('#bookSearch').fill(available.title);
+    await page.locator('#bookRows').getByText('Available',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.deepEqual(errors,[]);
+    offlineNetwork=false;await context.close();
+    console.log('Eight-year catalog, directory pagination, searchable checkout, return and offline reload passed at '+width+'px.');
+  }
+}finally{if(browser)await browser.close();server.close();}
