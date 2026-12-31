@@ -119,7 +119,8 @@ try{
     await page.reload();
     assert.equal(await page.locator('#dueTodayCount').textContent(),'1');
     await page.getByRole('button',{name:'Due today 1',exact:true}).click();
-    await page.getByText('New Mobile Demo',{exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Library',level:1,exact:true}).waitFor();
+    await page.locator('#bookRows').getByText('New Mobile Demo',{exact:true}).waitFor();
     await layout();
     assert.deepEqual(errors,[]);
     offlineNetwork=false;await context.close();
