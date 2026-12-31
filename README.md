@@ -33,7 +33,7 @@ The browser app runs independently of the C++ programs. Older browser records ke
 python -m http.server 8000 --bind 127.0.0.1 --directory web
 ```
 
-Open [localhost:8000](http://localhost:8000/). Use the same browser and address to revisit saved records.
+Open [localhost:8000](http://localhost:8000/). Use the same browser and address to revisit saved records. Current browsers with Web Locks serialize same-origin saves, refresh idle tabs when another tab changes records, and refuse stale open forms or confirmations rather than losing data. Close a stale form and reopen it with the latest records; unsaved inputs remain visible until you close it. Older browsers without Web Locks remain readable but cannot save. Close/reload tabs and installed app windows running old releases before editing after an update, because older releases do not use the new write lock.
 
 ## Build the console programs
 
@@ -50,13 +50,13 @@ Linux/macOS: run `./students` or `./library`.
 
 Windows: run `students.exe` or `library.exe` from Command Prompt/PowerShell (PowerShell uses `./students.exe`).
 
-The console programs store data as quoted text in `students.txt` and `books.txt` in your working directory. These files are ignored by Git. Delete only your own local demo files if you want to restore initial sample records.
+The console programs store data as quoted text in `students.txt` and `books.txt` in your working directory. These files and empty `.lock` files are ignored by Git. A single OS-held session lock per record file prevents concurrent writers; locks release even after a crash. Do not delete lock files or edit the record files from another program while a session is open. Existing supported record files remain readable; files exceeding 1,000 records, 1,000,000 bytes or 1,024 bytes per row are refused without overwriting their contents. Delete only your own local demo files if you want to restore initial sample records.
 
 ## Security boundaries
 
 - The public browser demo does not send records to a server. The deployed security policy blocks third-party scripts, network requests, form submission, and embedding; camera, microphone, location, payment, and USB access are disabled. Displayed record values are rendered as text. Stored data is validated and bounded to prevent malformed or oversized records from being loaded or overwriting valid records.
 - Browser storage is **not encrypted or authenticated**. Anyone with access to this browser profile may be able to inspect or alter its data. Signing in with Google would not protect records stored in localStorage. The current demo has no shared database or privileged server operations, so there is no genuine server-side admin role. A real school deployment would require a protected backend, database access controls, and verified owner authorization; do not use the demo with real students.
-- Run the C++ programs in a trusted, private working directory with appropriate operating-system file permissions. They reject linked or non-regular record paths, do not follow pre-existing staging paths, and reject control characters in text. On Unix-like systems newly saved files are owner-readable/writable only; on Windows use a directory with appropriate account ACLs. Neither local console program provides account-level access control or encryption.
+- Run the C++ programs in a trusted, private working directory with appropriate operating-system file permissions. They reject linked (including hard-linked and Windows reparse-point) or non-regular opened record and lock handles, create output staging exclusively and do not follow pre-existing staging paths, and reject control characters in text. The working directory must be trusted and access restricted to the owner; this is not protection against an attacker already controlling the same OS account or directory. On Unix-like systems newly saved files are owner-readable/writable only; on Windows use a directory with appropriate account ACLs. Neither local console program provides account-level access control or encryption.
 
 ## Verification
 
@@ -64,6 +64,7 @@ Run the native smoke test with Bash and g++, and the data model checks with Node
 
 ```sh
 bash tests/smoke.sh
+python3 tests/native-integrity.py
 node --test tests/model.test.mjs
 ```
 
@@ -75,6 +76,7 @@ npx playwright install chromium
 node tests/browser.mjs
 node tests/release-browser.mjs
 node tests/daily-browser.mjs
+node tests/concurrency-browser.mjs
 ```
 
 GitHub Actions runs the native C++ workflow, JavaScript model tests and Chromium browser checks.

@@ -5,3 +5,6 @@ books.txt
 *.exe
 node_modules/
 *.tmpdir/
+
+students.txt.lock
+books.txt.lock

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sampleState,upsert,remove,issueBook,returnBook,loanStatus,loanDueWindow,studentLoans,summary,search,activeLoans,persist,loadState,storageKey,validDay,offsetDay,maxRecords,maxStorageLength,loanRegisterCsv} from '../web/model.mjs';
+import {sampleState,upsert,remove,issueBook,returnBook,loanStatus,loanDueWindow,studentLoans,summary,search,activeLoans,persist,loadState,storageKey,validDay,offsetDay,maxRecords,maxStorageLength,loanRegisterCsv,persistIfUnchanged,decodeState,StorageConflict} from '../web/model.mjs';
 const day='2026-12-26';
 const candidate={id:'s4',name:'Sample Learner',roll:'2',section:'B',phone:''};
 const storage=raw=>({raw,getItem(key){assert.equal(key,storageKey);return this.raw;},setItem(key,value){assert.equal(key,storageKey);this.raw=value;}});
@@ -106,4 +106,27 @@ test('fictional CSV exports only selected current loans and neutralizes spreadsh
  const legacy={version:1,students:[],books:[{id:9,title:'Legacy book',author:'Demo',issued:true}]};
  const migrated=loadState(storage(JSON.stringify(legacy)));
  assert(loanRegisterCsv(migrated,migrated.books,day).includes('"Unknown due date"'));
+});
+
+test('stale revision cannot overwrite another browser writer, including initial and corrupt snapshots',()=>{
+  const mock=storage(null);
+  const first=decodeState(null),second=decodeState(null);
+  const a=upsert(first,'students',{id:'tab-a',name:'Fictional A',section:'Z',roll:4});
+  const b=upsert(second,'books',{id:99,title:'Fictional B',author:'Demo'});
+  const token=persistIfUnchanged(mock,a,null);
+  assert.throws(()=>persistIfUnchanged(mock,b,null),StorageConflict);
+  assert.equal(mock.raw,token);
+  const reopened=upsert(decodeState(token),'books',{id:99,title:'Fictional B',author:'Demo'});
+  persistIfUnchanged(mock,reopened,token);
+  assert(loadState(mock).students.some(r=>r.id==='tab-a'));
+  assert(loadState(mock).books.some(r=>r.id===99));
+  const bad='{invalid';mock.raw=bad;
+  assert.throws(()=>decodeState(bad));
+  assert.throws(()=>persistIfUnchanged(mock,first,token),StorageConflict);
+  assert.equal(mock.raw,bad);
+  const recovered=persistIfUnchanged(mock,first,bad); // explicit, confirmed reset can recover exact stored bytes
+  assert.deepEqual(loadState(mock),first);
+  const repeated=persistIfUnchanged(mock,first,recovered);
+  assert.notEqual(repeated,recovered,'even identical content advances the storage revision');
+  assert.throws(()=>persistIfUnchanged(mock,a,recovered),StorageConflict);
 });

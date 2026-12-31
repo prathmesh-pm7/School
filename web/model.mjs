@@ -177,15 +177,32 @@ function validated(raw) {
   }
   return state;
 }
-export function loadState(storage) {
-  const text=storage.getItem(storageKey);
+export class StorageConflict extends Error {
+  constructor(){super('Records changed in another tab. Close this form and reopen it with the latest records.');this.name='StorageConflict';}
+}
+export function decodeState(text) {
   if(text!==null&&text.length>maxStorageLength) throw Error('Saved demo storage limit exceeded.');
   return text===null?sampleState():validated(JSON.parse(text));
 }
-export function persist(storage,state) {
-  // Validate before writing. A malformed update must not overwrite good records.
-  const next=validated(state);
-  const encoded=JSON.stringify(next);
+export function loadState(storage) {return decodeState(storage.getItem(storageKey));}
+function encodedState(state,revision=null) {
+  const clean=validated(state);
+  // Storage-only token: existing v2 records and fixtures still decode unchanged.
+  const encoded=JSON.stringify(revision===null?clean:{...clean,storageRevision:revision});
   if(encoded.length>maxStorageLength) throw Error('Demo storage limit reached.');
+  return encoded;
+}
+export function persist(storage,state) {
+  // Test fixture and single-writer initialization; UI commits use a lock.
+  const encoded=encodedState(state);
   storage.setItem(storageKey,encoded);
+  return encoded;
+}
+export function persistIfUnchanged(storage,state,expectedRaw) {
+  // Must run while holding the same origin-wide exclusive writer lock.
+  // The exact stored bytes are the revision token, including legacy and null.
+  if(storage.getItem(storageKey)!==expectedRaw)throw new StorageConflict();
+  const encoded=encodedState(state,globalThis.crypto.randomUUID());
+  storage.setItem(storageKey,encoded);
+  return encoded;
 }

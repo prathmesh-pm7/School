@@ -13,16 +13,18 @@ struct Student {
 class Students {
     std::map<std::string, Student> records;
     std::filesystem::path file = "students.txt";
+    school::RecordSession session{file};
 public:
     Students() {
-        if (!school::existingRecord(file)) {
+        const auto saved=school::readRecordFile(file);
+        if (!saved) {
             records.emplace("s1", Student{"Demo Student",1,'A',""});
             return;
         }
-        std::ifstream in(file);
-        if (!in) throw std::runtime_error("Cannot read students.txt.");
+        std::istringstream in(*saved);
         std::string row;
         while (std::getline(in,row)) {
+            if(row.size()>school::maxRowBytes||records.size()>=school::maxRecords)throw std::runtime_error("Saved student record limit exceeded.");
             std::istringstream record(row);
             std::string id, name, phone;
             int roll;
@@ -61,6 +63,7 @@ public:
         else display(it->first,it->second);
     }
     void upsert(bool editing) {
+        if(!editing&&records.size()>=school::maxRecords){std::cout<<"Demo student record limit reached.\n";return;}
         std::string id,name,roll,section,phone; int rollNo{};
         if(!school::line("Student ID: ",id)) return;
         if(!school::id(id)) {std::cout<<"Invalid ID.\n"; return;}
