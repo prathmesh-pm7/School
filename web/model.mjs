@@ -116,9 +116,11 @@ export function activeLoans(state) {
 // Export only current fictional loans matching the caller's selection.
 function csvCell(value) {
   let safe=String(value??'');
-  // Spreadsheet formula injection can start with whitespace or a delimiter.
-  // Quote every field and prefix potentially executable text with an apostrophe.
-  if(/^[\s\uFEFF]*[=+@-]/u.test(safe)||/^[\t\r\n]/.test(safe))safe="'"+safe;
+  // Detect formula-like prefixes even when importers normalize full-width
+  // characters or ignore leading whitespace/format controls. Normalize only
+  // the detection copy; preserve the original field in the exported cell.
+  const probe=safe.normalize('NFKC').replace(/^[\s\p{Default_Ignorable_Code_Point}\u0000-\u001f\u007f-\u009f]+/u,'');
+  if(/^[=+@-]/u.test(probe)||/^[\t\r\n]/.test(safe))safe="'"+safe;
   return '"'+safe.replace(/"/g,'""')+'"';
 }
 export function loanRegisterCsv(state,books,today=localDay()) {

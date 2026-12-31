@@ -10,6 +10,7 @@
 #include <optional>
 #include <sstream>
 #include <array>
+#include <utility>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -69,23 +70,24 @@ inline bool safeHandle(int fd) {
 // the private working directory; the OS releases the lock even after a crash.
 // Never delete a lock file while another process may hold its handle.
 class RecordSession {
+    std::filesystem::path lockPath;
 #ifdef _WIN32
     HANDLE handle=INVALID_HANDLE_VALUE;
 #else
     int handle=-1;
 #endif
 public:
-    explicit RecordSession(const std::filesystem::path& target) {
-        auto lock=target;lock+=".lock";
+    explicit RecordSession(const std::filesystem::path& target):lockPath(target) {
+        lockPath+=".lock";
 #ifdef _WIN32
-        handle=CreateFileW(lock.c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+        handle=CreateFileW(lockPath.c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
         if(handle==INVALID_HANDLE_VALUE||!safeHandle(handle)) {
             if(handle!=INVALID_HANDLE_VALUE)CloseHandle(handle);
             handle=INVALID_HANDLE_VALUE;
             throw std::runtime_error("Records are already open or the session lock is unsafe. Close the other program and try again.");
         }
 #else
-        handle=open(lock.c_str(),O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK,0600);
+        handle=open(lockPath.c_str(),O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK,0600);
         if(handle<0||!safeHandle(handle)||flock(handle,LOCK_EX|LOCK_NB)!=0) {
             if(handle>=0)close(handle);
             handle=-1;
@@ -98,6 +100,40 @@ public:
         if(handle!=INVALID_HANDLE_VALUE)CloseHandle(handle);
 #else
         if(handle>=0)close(handle);
+#endif
+    }
+    bool stillOwns() const {
+#ifdef _WIN32
+        // Exclusive share mode prevents normal replacement of the open lock
+        // file. Reject delete-pending/reparse/directory/multi-link handles.
+        if(handle==INVALID_HANDLE_VALUE||!safeHandle(handle))return false;
+        FILE_STANDARD_INFO info{};
+        if(!GetFileInformationByHandleEx(handle,FileStandardInfo,&info,sizeof(info))||
+            info.DeletePending||info.Directory||info.NumberOfLinks!=1)return false;
+        const DWORD attributes=GetFileAttributesW(lockPath.c_str());
+        if(attributes==INVALID_FILE_ATTRIBUTES||
+           (attributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY)))return false;
+        // Query the current pathname through a metadata-only handle. It
+        // requests no data access and permits the original exclusive handle.
+        HANDLE current=CreateFileW(lockPath.c_str(),0,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+            nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+        if(current==INVALID_HANDLE_VALUE)return false;
+        BY_HANDLE_FILE_INFORMATION held{},pathInfo{};
+        const bool ok=safeHandle(current)&&GetFileInformationByHandle(handle,&held)&&
+            GetFileInformationByHandle(current,&pathInfo)&&
+            held.dwVolumeSerialNumber==pathInfo.dwVolumeSerialNumber&&
+            held.nFileIndexHigh==pathInfo.nFileIndexHigh&&held.nFileIndexLow==pathInfo.nFileIndexLow;
+        CloseHandle(current);
+        return ok;
+#else
+        // flock is tied to the open inode, not the filename. If a local
+        // process moved the lock path, a second program could lock a
+        // different inode; refuse to save in that older session.
+        if(handle<0||!safeHandle(handle))return false;
+        struct stat held{},current{};
+        return fstat(handle,&held)==0&&lstat(lockPath.c_str(),&current)==0&&
+            S_ISREG(current.st_mode)&&current.st_nlink==1&&
+            held.st_dev==current.st_dev&&held.st_ino==current.st_ino;
 #endif
     }
     RecordSession(const RecordSession&)=delete;
@@ -190,13 +226,18 @@ inline bool writeExclusive(const std::filesystem::path& target,const std::string
 #endif
 }
 template<class Write>
-bool save(const std::filesystem::path& target, Write write) {
+bool save(const std::filesystem::path& target,const RecordSession& session,
+          std::optional<std::string>& expectedContents,Write write) {
+    auto unchanged=[&](){
+        if(!session.stillOwns())return false;
+        try{return readRecordFile(target)==expectedContents;}catch(const std::exception&){return false;}
+    };
     bool exists=false;
-    if(!regularOrMissing(target,exists)) return false;
+    if(!unchanged()||!regularOrMissing(target,exists)) return false;
     std::ostringstream serialized;
     write(serialized);
     if(!serialized)return false;
-    const auto contents=serialized.str();
+    auto contents=serialized.str();
     if(contents.size()>maxFileBytes)return false;
     // Use an exclusive adjacent staging directory in the trusted working
     // directory and create its output file exclusively without following links.
@@ -215,13 +256,17 @@ bool save(const std::filesystem::path& target, Write write) {
     if(ec) return false;
 #endif
     if(!writeExclusive(temp,contents))return false;
-    if(!regularOrMissing(target,exists))return false;
+    // Re-read exact bytes and held lock identity just before replacement.
+    // This detects completed external edits; another process controlling the
+    // same OS account/directory can still race a non-cooperating writer.
+    if(!unchanged()||!regularOrMissing(target,exists))return false;
 #ifdef _WIN32
-    // Use the platform replacement operation for existing files in Windows.
-    return MoveFileExW(temp.c_str(),target.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0;
+    if(!MoveFileExW(temp.c_str(),target.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))return false;
 #else
     std::filesystem::rename(temp,target,ec);
-    return !ec;
+    if(ec)return false;
 #endif
+    expectedContents=std::move(contents);
+    return true;
 }
 }

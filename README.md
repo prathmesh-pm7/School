@@ -50,7 +50,7 @@ Linux/macOS: run `./students` or `./library`.
 
 Windows: run `students.exe` or `library.exe` from Command Prompt/PowerShell (PowerShell uses `./students.exe`).
 
-The console programs store data as quoted text in `students.txt` and `books.txt` in your working directory. These files and empty `.lock` files are ignored by Git. A single OS-held session lock per record file prevents concurrent writers; locks release even after a crash. Do not delete lock files or edit the record files from another program while a session is open. Existing supported record files remain readable; files exceeding 1,000 records, 1,000,000 bytes or 1,024 bytes per row are refused without overwriting their contents. Delete only your own local demo files if you want to restore initial sample records.
+The console programs store data as quoted text in `students.txt` and `books.txt` in your working directory. These files and empty `.lock` files are ignored by Git. A single OS-held session lock per record file prevents concurrent writers; locks release even after a crash. Do not delete lock files or edit the record files from another program while a session is open. Immediately before committing, the console verifies the still-held lock identity and exact original record bytes; if a completed external edit is detected, it refuses to save until you reopen. A process controlling the same OS account or directory can still race non-cooperating file access. Existing supported record files remain readable; files exceeding 1,000 records, 1,000,000 bytes or 1,024 bytes per row are refused without overwriting their contents. Delete only your own local demo files if you want to restore initial sample records.
 
 ## Security boundaries
 

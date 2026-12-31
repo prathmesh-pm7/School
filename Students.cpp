@@ -14,9 +14,11 @@ class Students {
     std::map<std::string, Student> records;
     std::filesystem::path file = "students.txt";
     school::RecordSession session{file};
+    std::optional<std::string> expectedContents;
 public:
     Students() {
         const auto saved=school::readRecordFile(file);
+        expectedContents=saved;
         if (!saved) {
             records.emplace("s1", Student{"Demo Student",1,'A',""});
             return;
@@ -43,11 +45,11 @@ public:
         if (!in.eof()) throw std::runtime_error("Invalid students.txt format.");
     }
     bool commit(const std::map<std::string, Student>& next) {
-        if (!school::save(file,[&](std::ostream& out){
+        if (!school::save(file,session,expectedContents,[&](std::ostream& out){
             for (const auto& [id,s] : next)
                 out << std::quoted(id) << ' ' << std::quoted(s.name) << ' '
                     << s.rollNo << ' ' << s.section << ' ' << std::quoted(s.phoneNumber) << '\n';
-        })) { std::cout << "Could not save; no changes made.\n"; return false; }
+        })) { std::cout << "Could not save; no changes made. Records may have changed or the session is unsafe. Close and reopen.\n"; return false; }
         records=next; return true;
     }
     void display(const std::string& id, const Student& s) const {

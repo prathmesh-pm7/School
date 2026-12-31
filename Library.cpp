@@ -9,9 +9,11 @@ class Library {
     std::map<int,Book> books;
     std::filesystem::path file="books.txt";
     school::RecordSession session{file};
+    std::optional<std::string> expectedContents;
 public:
     Library() {
         const auto saved=school::readRecordFile(file);
+        expectedContents=saved;
         if(!saved) {
             books={{1,{1,"The Great Gatsby","F. Scott Fitzgerald",false}},
               {2,{2,"1984","George Orwell",false}},
@@ -35,10 +37,10 @@ public:
         if(!in.eof()) throw std::runtime_error("Invalid books.txt format.");
     }
     bool commit(const std::map<int,Book>& next) {
-        if(!school::save(file,[&](std::ostream& out){
+        if(!school::save(file,session,expectedContents,[&](std::ostream& out){
             for(const auto& [id,b]:next) out<<id<<' '<<std::quoted(b.title)<<' '
               <<std::quoted(b.author)<<' '<<b.issued<<'\n';
-        })) {std::cout<<"Could not save; no changes made.\n";return false;}
+        })) {std::cout<<"Could not save; no changes made. Records may have changed or the session is unsafe. Close and reopen.\n";return false;}
         books=next;return true;
     }
     void display(const Book& b) const {

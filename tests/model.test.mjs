@@ -130,3 +130,16 @@ test('stale revision cannot overwrite another browser writer, including initial 
   assert.notEqual(repeated,recovered,'even identical content advances the storage revision');
   assert.throws(()=>persistIfUnchanged(mock,a,recovered),StorageConflict);
 });
+
+test('CSV guards normalized full-width or ignored-prefix formulas without changing source text',()=>{
+  const values=['＝1＋1','＋1','－1','＠SUM(1,2)','\u200b=1+1','\u2060@SUM(1,2)','\ufeff=1+1','Ordinary fictional title'];
+  for(const [index,value] of values.entries()){
+    let s=upsert(sampleState(day),'books',{id:800+index,title:value,author:'Demo'});
+    s=issueBook(s,800+index,'s1',day,day);
+    const title=s.books.at(-1).title,raw=title.replace(/"/g,'""');
+    const csv=loanRegisterCsv(s,[s.books.at(-1)],day);
+    const prefix=index===values.length-1?'':"'";
+    assert(csv.includes('"'+prefix+raw+'"'),'guard expected for '+JSON.stringify(value));
+    assert.equal(s.books.at(-1).title,title);
+  }
+});

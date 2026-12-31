@@ -54,6 +54,49 @@ with tempfile.TemporaryDirectory(prefix="school-integrity-") as tmp:
         finally:
             if proc.poll() is None:proc.kill();proc.communicate(timeout=10)
     print('PASS exclusive browser-independent native sessions, safe restart and crash lock release')
+    def begin(exe,directory):
+        proc=subprocess.Popen([str(exe)],cwd=directory,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        prompt=''
+        while not prompt.endswith('> '):
+            char=proc.stdout.read(1)
+            if not char:raise AssertionError('Session exited before menu')
+            prompt+=char
+        return proc
+    # A non-cooperating editor (or old release) can still modify the file.
+    # The current supported app must notice the changed bytes before saving.
+    for exe,filename,old_contents,new_contents,commands in [
+      (students,'students.txt','"demo" "Fictional initial" 1 Z ""\n','"external" "Fictional edited" 2 Z ""\n','3\nnew\nFictional new\n8\nZ\n\n0\n'),
+      (library,'books.txt',record(1),record(2),'3\n90\nFictional new\nDemo\n0\n')]:
+        for initially_present in (False,True):
+            d=mkdir(filename+'-external-'+str(initially_present));target=d/filename
+            if initially_present:target.write_text(old_contents)
+            ongoing=begin(exe,d)
+            target.write_text(new_contents);before=target.read_bytes()
+            out,err=ongoing.communicate(commands,timeout=10)
+            assert ongoing.returncode==0 and 'Could not save; no changes made.' in out,(out,err)
+            assert target.read_bytes()==before
+            assert run(exe,d,'1\n0\n').returncode==0
+    # POSIX flock is inode-based; if the named lock is replaced externally,
+    # the original session must refuse its next write. Windows normally denies
+    # renaming the exclusively held lock; verify this or the same safe refusal.
+    d=mkdir('lock-path-replaced');original=begin(students,d)
+    source=d/'students.txt.lock';renamed=d/'retired-lock'
+    try:source.rename(renamed)
+    except OSError:
+        assert os.name=='nt' and source.exists() and not renamed.exists()
+        assert run(students,d).returncode!=0
+        out,err=original.communicate('3\nfirst\nFictional first\n8\nZ\n\n0\n',timeout=10)
+        assert 'Student saved.' in out,(out,err)
+    else:
+        other=begin(students,d)
+        out,err=other.communicate('3\nsecond\nFictional second\n9\nZ\n\n0\n',timeout=10)
+        assert 'Student saved.' in out,(out,err)
+        before=(d/'students.txt').read_bytes()
+        out,err=original.communicate('3\nfirst\nFictional first\n8\nZ\n\n0\n',timeout=10)
+        assert 'Could not save; no changes made.' in out,(out,err)
+        assert (d/'students.txt').read_bytes()==before
+    print('PASS completed external record edits and replaced-lock sessions cannot overwrite newer saved records')
+
     # Hardlinked file and hardlinked lock paths are rejected before reading/writing.
     for exe,filename,contents in [(students,'students.txt','"demo" "Fictional marker" 9 Z ""\n'),(library,'books.txt',record(9))]:
         d=mkdir(filename+'-hardlink');outside=d/'fictional-outside.txt';outside.write_text(contents)

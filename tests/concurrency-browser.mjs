@@ -87,6 +87,38 @@ try{
   await a.locator('#confirm').getByRole('button',{name:'Reset demo data',exact:true}).click();
   await a.waitForFunction(()=>document.querySelector('#status').textContent.includes('Records changed in another tab'));
   saved=await snapshot(a);assert(saved.students.some(x=>x.id==='tab-a')&&saved.books.some(x=>x.id===92));
+  // Real DOM ordering regression: native dialog.close() queues a close event.
+  // Dispatch the storage event after .open=false but before that queued callback.
+  // The safe action must retain the old observed revision, not adopt the new one.
+  const interleave=async(page,kind)=>{
+    await page.evaluate(({key,kind})=>{
+      const raw=localStorage.getItem(key),data=JSON.parse(raw);
+      if(kind==='reset')data.students.push({id:'queued-new',name:'Fictional queued',roll:99,section:'Z',phone:''});
+      if(kind==='return')data.books.find(x=>x.id===2).loan.studentId='tab-a';
+      if(kind==='delete')data.students.find(x=>x.id==='tab-c').name='Fictional renamed';
+      data.storageRevision=crypto.randomUUID();
+      const newValue=JSON.stringify(data);localStorage.setItem(key,newValue);
+      const dialog=document.querySelector('#confirm');
+      document.querySelector('#status').textContent=''; // require a fresh conflict outcome
+      dialog.close('yes');
+      window.dispatchEvent(new StorageEvent('storage',{storageArea:localStorage,key,oldValue:raw,newValue,url:location.href}));
+    },{key:storageKey,kind});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Records changed in another tab'));
+  };
+  await a.getByRole('button',{name:'Reset demo data',exact:true}).click();
+  await interleave(a,'reset');
+  saved=await snapshot(a);assert(saved.students.some(x=>x.id==='queued-new')&&saved.books.some(x=>x.id===92));
+  await a.getByRole('navigation',{name:'Workspace navigation'}).getByRole('link',{name:'Library'}).click();
+  await a.getByRole('heading',{name:'Library',level:1,exact:true}).waitFor();
+  await a.locator('#bookRows tr').filter({hasText:'1984'}).getByRole('button',{name:'Return',exact:true}).click();
+  await interleave(a,'return');
+  saved=await snapshot(a);assert.equal(saved.books.find(x=>x.id===2).loan.studentId,'tab-a');
+  await a.getByRole('navigation',{name:'Workspace navigation'}).getByRole('link',{name:'Students'}).click();
+  await a.getByRole('heading',{name:'Students',level:1,exact:true}).waitFor();
+  await a.locator('#studentRows tr').filter({hasText:'Fictional C'}).getByRole('button',{name:'Delete',exact:true}).click();
+  await interleave(a,'delete');
+  saved=await snapshot(a);assert.equal(saved.students.find(x=>x.id==='tab-c').name,'Fictional renamed');
+  console.log('Queued close-event interleaving protected reset, return and delete in actual DOM.');
   assert.deepEqual(errors,[]);await context.close();
   // Unsupported browsers cannot write uncoordinated copies or wipe existing records.
   const isolated=await browser.newContext();await isolated.addInitScript(()=>Object.defineProperty(navigator,'locks',{value:undefined,configurable:true}));

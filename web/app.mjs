@@ -45,7 +45,7 @@ function borrowerNode(book){
   const s=state.students.find(x=>x.id===book.loan.studentId);
   return s?titleCell(s.name,s.id):node('span','cell-muted','Unknown borrower');
 }
-function anyDialogOpen(){return ['confirm','recordDialog','loanDialog'].some(id=>$(id).open);}
+function anyDialogOpen(){return confirmed!==null||['confirm','recordDialog','loanDialog'].some(id=>$(id).open);}
 function readLatest(){
   try{
     const raw=localStorage.getItem(storageKey);
@@ -79,13 +79,13 @@ window.addEventListener('storage',event=>{
   if(event.storageArea===localStorage&&(event.key===storageKey||event.key===null))detectExternalChange();
 });
 window.addEventListener('focus',detectExternalChange);
-async function update(next,message,allowFault=false) {
+async function update(next,message,allowFault=false,observedRevision=expectedRaw) {
   if(fault&&!allowFault)throw Error('Reset demo data first.');
-  if(stale)throw new StorageConflict();
+  if(stale||observedRevision!==expectedRaw)throw new StorageConflict();
   if(saving)throw Error('A save is already in progress. Please wait.');
   // No uncoordinated fallback: older clients remain readable, not unsafe writers.
   if(!navigator.locks?.request)throw Error('Safe saving requires a browser with Web Locks support. Use a current browser; no records were changed.');
-  const revision=expectedRaw;
+  const revision=observedRevision;
   saving=true;
   try{
     expectedRaw=await navigator.locks.request(lockName,{mode:'exclusive'},()=>persistIfUnchanged(localStorage,next,revision));
@@ -102,15 +102,29 @@ async function update(next,message,allowFault=false) {
 }
 async function guard(action){try{await action();}catch(error){refreshWhenIdle();status(error.message,true);}}
 function confirmAction(title,message,label,action,danger=true) {
-  if(saving)return;
+  if(saving||confirmed!==null)return;
   text($('confirmTitle'),title);text($('confirmMessage'),message);text($('confirmAction'),label);
   $('confirmAction').className=danger?'danger':'primary';
-  confirmed=action;$('confirm').returnValue='cancel';$('confirm').showModal();
+  confirmed={action,revision:expectedRaw};$('confirm').returnValue='cancel';$('confirm').showModal();
 }
 $('confirm').addEventListener('close',async()=>{
-  const action=confirmed;confirmed=null;
-  if($('confirm').returnValue==='yes'&&action)await guard(()=>{if(stale)throw new StorageConflict();return action();});
-  refreshWhenIdle();
+  // Closing a native dialog queues this handler. Keep the observed snapshot
+  // pending even after .open becomes false, so storage events cannot rebase
+  // an already-confirmed action onto a newer version.
+  const pending=confirmed;
+  if(!pending)return;
+  let failure='';
+  try{
+    if($('confirm').returnValue==='yes'){
+      if(stale||expectedRaw!==pending.revision)throw new StorageConflict();
+      await pending.action(pending.revision);
+    }
+  }catch(error){failure=error.message;}
+  finally{
+    confirmed=null;
+    refreshWhenIdle();
+    if(failure)status(failure,true);
+  }
 });
 for(const id of ['recordDialog','loanDialog']){
   $(id).addEventListener('close',refreshWhenIdle);
@@ -118,11 +132,11 @@ for(const id of ['recordDialog','loanDialog']){
 }
 function returnAction(book) {
   confirmAction('Return book','Return “'+book.title+'”'+(book.loan?.legacy?'':' from '+borrowerName(state,book))+' to the available catalog?','Return book',
-    ()=>update(returnBook(state,book.id),'Book returned: '+book.title+'.'),false);
+    revision=>update(returnBook(state,book.id),'Book returned: '+book.title+'.',false,revision),false);
 }
 function deleteAction(kind,item) {
   confirmAction('Delete record','Delete “'+(item.name||item.title)+'”? This removes the local record.','Delete record',
-    ()=>update(remove(state,kind,item.id),'Record deleted.'));
+    revision=>update(remove(state,kind,item.id),'Record deleted.',false,revision));
 }
 function option(select,value,label) {const el=node('option','',label);el.value=String(value);select.append(el);return el;}
 function options(select,items,defaultValue='all') {
@@ -383,8 +397,8 @@ $('exportLoans').addEventListener('click',()=>guard(()=>{
   try{link.click();status('Exported '+exportLoans.length+' fictional '+(exportLoans.length===1?'loan':'loans')+'.');}
   finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 }));
-$('reset').addEventListener('click',()=>confirmAction('Reset demo data','Replace your local demo records and loans with the fictional sample records?','Reset demo data',async()=>{
-  await update(sampleState(),'Sample records restored.',true);
+$('reset').addEventListener('click',()=>confirmAction('Reset demo data','Replace your local demo records and loans with the fictional sample records?','Reset demo data',async revision=>{
+  await update(sampleState(),'Sample records restored.',true,revision);
   clearStudents();clearBooks();route();
 }));
 function refreshDate(){const day=localDay();if(day!==today){today=day;render();}}
