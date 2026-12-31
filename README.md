@@ -79,3 +79,12 @@ GitHub Actions runs the native C++ workflow, JavaScript model tests and Chromium
 ## Author
 
 Prathmesh Masurkar — [GitHub](https://github.com/prathmesh-pm7)
+
+## Privacy, terms and app readiness
+
+- [Privacy policy](https://schoolbyprathmesh.vercel.app/privacy.html)
+- [Terms & conditions](https://schoolbyprathmesh.vercel.app/terms.html)
+
+Open online once, wait for “Ready offline”, and use your browser’s Install app or Add to Home Screen option. The offline cache contains only public app files. The site keeps its existing local-storage data in the same browser profile.
+
+This is a web release, not an Android store release. Before any store submission, validate the packaged Android build on devices, app-specific Data safety declarations, current target SDK/signing and developer account requirements, store content/ratings and the current privacy/terms language. Confirm minimum functionality under [Google Play’s policies](https://support.google.com/googleplay/android-developer/answer/18977446). Review privacy disclosures against actual hosting settings; no Play Store approval is implied.

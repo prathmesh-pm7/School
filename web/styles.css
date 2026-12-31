@@ -96,3 +96,6 @@ input[readonly]{color:var(--muted);background:#f5f7f5}
   dialog{padding:19px}.quick-buttons{padding:0 14px}.inventory{padding:16px 14px}.status:not(:empty){margin-bottom:12px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+/* Public legal links and install status */
+.legal-links{display:inline-block;white-space:normal}.legal-links a{font-size:inherit;text-decoration:underline;text-underline-offset:.16em}#offline-status:empty{display:none}#offline-status{font-size:11px}

@@ -5,11 +5,12 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 const root=resolve('web');
 const config=JSON.parse(await readFile(resolve(root,'vercel.json'),'utf8'));
-const securityHeaders=Object.fromEntries(config.headers[0].headers.map(({key,value})=>[key,value]));
+const securityHeaders=Object.fromEntries(config.headers.slice(0,2).flatMap(entry=>entry.headers).map(({key,value})=>[key,value]));
+const workerHeaders=Object.fromEntries(config.headers.filter(entry=>entry.source==='/(.*)' || entry.source==='/sw.js').flatMap(entry=>entry.headers).map(({key,value})=>[key,value]));
 const server=createServer(async(req,res)=>{
  const file=resolve(root,req.url==='/'?'index.html':req.url.slice(1));
  if(!file.startsWith(root+'/')){res.writeHead(404).end();return;}
- try{const data=await readFile(file);for(const [key,value] of Object.entries(securityHeaders))res.setHeader(key,value);res.setHeader('Content-Type',file.endsWith('.html')?'text/html':file.endsWith('.css')?'text/css':'text/javascript');res.end(data);}
+ try{const data=await readFile(file);for(const [key,value] of Object.entries(req.url==='/sw.js'?workerHeaders:securityHeaders))res.setHeader(key,value);res.setHeader('Content-Type',file.endsWith('.html')?'text/html':file.endsWith('.css')?'text/css':file.endsWith('.png')?'image/png':file.endsWith('.webmanifest')?'application/manifest+json':file.endsWith('.svg')?'image/svg+xml':'text/javascript');res.end(data);}
  catch{res.writeHead(404).end();}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
