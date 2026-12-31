@@ -55,6 +55,6 @@ export function simulateYear(days=2922){
   state=upsert(state,'students',{id:'temporary',name:'Temporary Demo',roll:1000,section:'Z'});state=remove(state,'students','temporary');
   state=upsert(state,'books',{id:999,title:'Temporary Copy',author:'Demo'});state=remove(state,'books',999);assert.deepEqual(state,stateAfter);
   const report={days,schoolDays,closedDays,morningOverdueRecordDays:morningOverdue,peakLoans,students:state.students.length,books:state.books.length,issued,returned,lateReturns:late,active:pending.size,weeklyReloads:reloads,protectedDeleteChecks:checks,recordEdits:changes,graduates,studentsEnrolled:studentSerial,savedBytes:Buffer.byteLength(storage.text),elapsedMs:Math.round(performance.now()-start)};
-  return {state,report};
+  return {state,report,continuation:{pending:[...pending],seed,studentSerial}};
 }
 if(process.argv[1]?.endsWith('year-model.mjs'))console.log(JSON.stringify(simulateYear().report));

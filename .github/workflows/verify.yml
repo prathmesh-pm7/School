@@ -24,3 +24,4 @@ jobs:
       - run: node tests/daily-browser.mjs
       - run: node tests/year-model.mjs
       - run: node tests/year-browser.mjs
+      - run: node tests/followup-four-year.mjs
