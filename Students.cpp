@@ -13,16 +13,20 @@ struct Student {
 class Students {
     std::map<std::string, Student> records;
     std::filesystem::path file = "students.txt";
+    school::RecordSession session{file};
+    std::optional<std::string> expectedContents;
 public:
     Students() {
-        if (!school::existingRecord(file)) {
+        const auto saved=school::readRecordFile(file);
+        expectedContents=saved;
+        if (!saved) {
             records.emplace("s1", Student{"Demo Student",1,'A',""});
             return;
         }
-        std::ifstream in(file);
-        if (!in) throw std::runtime_error("Cannot read students.txt.");
+        std::istringstream in(*saved);
         std::string row;
         while (std::getline(in,row)) {
+            if(row.size()>school::maxRowBytes||records.size()>=school::maxRecords)throw std::runtime_error("Saved student record limit exceeded.");
             std::istringstream record(row);
             std::string id, name, phone;
             int roll;
@@ -41,11 +45,11 @@ public:
         if (!in.eof()) throw std::runtime_error("Invalid students.txt format.");
     }
     bool commit(const std::map<std::string, Student>& next) {
-        if (!school::save(file,[&](std::ostream& out){
+        if (!school::save(file,session,expectedContents,[&](std::ostream& out){
             for (const auto& [id,s] : next)
                 out << std::quoted(id) << ' ' << std::quoted(s.name) << ' '
                     << s.rollNo << ' ' << s.section << ' ' << std::quoted(s.phoneNumber) << '\n';
-        })) { std::cout << "Could not save; no changes made.\n"; return false; }
+        })) { std::cout << "Could not save; no changes made. Records may have changed or the session is unsafe. Close and reopen.\n"; return false; }
         records=next; return true;
     }
     void display(const std::string& id, const Student& s) const {
@@ -61,6 +65,7 @@ public:
         else display(it->first,it->second);
     }
     void upsert(bool editing) {
+        if(!editing&&records.size()>=school::maxRecords){std::cout<<"Demo student record limit reached.\n";return;}
         std::string id,name,roll,section,phone; int rollNo{};
         if(!school::line("Student ID: ",id)) return;
         if(!school::id(id)) {std::cout<<"Invalid ID.\n"; return;}

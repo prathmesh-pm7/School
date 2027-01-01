@@ -116,9 +116,11 @@ export function activeLoans(state) {
 // Export only current fictional loans matching the caller's selection.
 function csvCell(value) {
   let safe=String(value??'');
-  // Spreadsheet formula injection can start with whitespace or a delimiter.
-  // Quote every field and prefix potentially executable text with an apostrophe.
-  if(/^[\s\uFEFF]*[=+@-]/u.test(safe)||/^[\t\r\n]/.test(safe))safe="'"+safe;
+  // Detect formula-like prefixes even when importers normalize full-width
+  // characters or ignore leading whitespace/format controls. Normalize only
+  // the detection copy; preserve the original field in the exported cell.
+  const probe=safe.normalize('NFKC').replace(/^[\s\p{Default_Ignorable_Code_Point}\u0000-\u001f\u007f-\u009f]+/u,'');
+  if(/^[=+@-]/u.test(probe)||/^[\t\r\n]/.test(safe))safe="'"+safe;
   return '"'+safe.replace(/"/g,'""')+'"';
 }
 export function loanRegisterCsv(state,books,today=localDay()) {
@@ -177,15 +179,32 @@ function validated(raw) {
   }
   return state;
 }
-export function loadState(storage) {
-  const text=storage.getItem(storageKey);
+export class StorageConflict extends Error {
+  constructor(){super('Records changed in another tab. Close this form and reopen it with the latest records.');this.name='StorageConflict';}
+}
+export function decodeState(text) {
   if(text!==null&&text.length>maxStorageLength) throw Error('Saved demo storage limit exceeded.');
   return text===null?sampleState():validated(JSON.parse(text));
 }
-export function persist(storage,state) {
-  // Validate before writing. A malformed update must not overwrite good records.
-  const next=validated(state);
-  const encoded=JSON.stringify(next);
+export function loadState(storage) {return decodeState(storage.getItem(storageKey));}
+function encodedState(state,revision=null) {
+  const clean=validated(state);
+  // Storage-only token: existing v2 records and fixtures still decode unchanged.
+  const encoded=JSON.stringify(revision===null?clean:{...clean,storageRevision:revision});
   if(encoded.length>maxStorageLength) throw Error('Demo storage limit reached.');
+  return encoded;
+}
+export function persist(storage,state) {
+  // Test fixture and single-writer initialization; UI commits use a lock.
+  const encoded=encodedState(state);
   storage.setItem(storageKey,encoded);
+  return encoded;
+}
+export function persistIfUnchanged(storage,state,expectedRaw) {
+  // Must run while holding the same origin-wide exclusive writer lock.
+  // The exact stored bytes are the revision token, including legacy and null.
+  if(storage.getItem(storageKey)!==expectedRaw)throw new StorageConflict();
+  const encoded=encodedState(state,globalThis.crypto.randomUUID());
+  storage.setItem(storageKey,encoded);
+  return encoded;
 }

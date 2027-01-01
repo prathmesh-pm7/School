@@ -8,18 +8,22 @@ struct Book { int id{}; std::string title, author; bool issued{}; };
 class Library {
     std::map<int,Book> books;
     std::filesystem::path file="books.txt";
+    school::RecordSession session{file};
+    std::optional<std::string> expectedContents;
 public:
     Library() {
-        if(!school::existingRecord(file)) {
+        const auto saved=school::readRecordFile(file);
+        expectedContents=saved;
+        if(!saved) {
             books={{1,{1,"The Great Gatsby","F. Scott Fitzgerald",false}},
               {2,{2,"1984","George Orwell",false}},
               {3,{3,"To Kill a Mockingbird","Harper Lee",false}},
               {4,{4,"Pride and Prejudice","Jane Austen",false}}};return;
         }
-        std::ifstream in(file);
-        if(!in) throw std::runtime_error("Cannot read books.txt.");
+        std::istringstream in(*saved);
         std::string row;
         while(std::getline(in,row)) {
+            if(row.size()>school::maxRowBytes||books.size()>=school::maxRecords)throw std::runtime_error("Saved book record limit exceeded.");
             std::istringstream record(row);
             Book b;int issued;
             if(!(record>>b.id>>std::quoted(b.title)>>std::quoted(b.author)>>issued)
@@ -33,10 +37,10 @@ public:
         if(!in.eof()) throw std::runtime_error("Invalid books.txt format.");
     }
     bool commit(const std::map<int,Book>& next) {
-        if(!school::save(file,[&](std::ostream& out){
+        if(!school::save(file,session,expectedContents,[&](std::ostream& out){
             for(const auto& [id,b]:next) out<<id<<' '<<std::quoted(b.title)<<' '
               <<std::quoted(b.author)<<' '<<b.issued<<'\n';
-        })) {std::cout<<"Could not save; no changes made.\n";return false;}
+        })) {std::cout<<"Could not save; no changes made. Records may have changed or the session is unsafe. Close and reopen.\n";return false;}
         books=next;return true;
     }
     void display(const Book& b) const {
@@ -51,6 +55,7 @@ public:
     void upsert(int id,bool editing) {
         if(books.count(id)!=static_cast<std::size_t>(editing)){
             std::cout<<(editing?"Book not found!\n":"Book ID already exists.\n");return;}
+        if(!editing&&books.size()>=school::maxRecords){std::cout<<"Demo book record limit reached.\n";return;}
         std::string title,author;
         if(!school::line("Title: ",title)||!school::line("Author: ",author))return;
         if(!school::text(title)||!school::text(author)){std::cout<<"Invalid book details.\n";return;}

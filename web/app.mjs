@@ -1,15 +1,17 @@
-import { version, sampleState, upsert, remove, issueBook, returnBook, search, loadState, persist,
+import { version, sampleState, upsert, remove, issueBook, returnBook, search, decodeState, persistIfUnchanged, storageKey, StorageConflict,
   localDay, offsetDay, loanStatus, loanDueWindow, borrowerName, activeLoans, studentLoans, summary, loanRegisterCsv } from './model.mjs';
 
 const $=id=>document.getElementById(id);
-let state,fault=false;
+let state,fault=false,expectedRaw,stale=false,saving=false;
+const lockName=storageKey+":exclusive-write";
+const conflictMessage="Records changed in another tab. Close this form and reopen it with the latest records.";
 let today=localDay(), view='overview', editId=null, editKind=null, confirmed=null;
 const views=['overview','students','library'];
 const pageSize=20,pages={student:1,book:1};
 let exportLoans=[];
 const text=(element,value)=>{element.textContent=String(value);return element;};
 const status=(message,error=false)=>{text($('status'),message);$('status').classList.toggle('error',error);};
-try{state=loadState(localStorage);}catch(error){
+try{expectedRaw=localStorage.getItem(storageKey);state=decodeState(expectedRaw);}catch(error){
   state={version,students:[],books:[]};fault=true;
   status('Saved demo records could not be read. They have not been overwritten. Reset demo data only if you want to replace them.',true);
 }
@@ -43,28 +45,98 @@ function borrowerNode(book){
   const s=state.students.find(x=>x.id===book.loan.studentId);
   return s?titleCell(s.name,s.id):node('span','cell-muted','Unknown borrower');
 }
-function update(next,message) {
-  if(fault)throw Error('Reset demo data first.');
-  try{persist(localStorage,next);}catch(error){throw Error('Browser storage is unavailable. No changes were saved.');}
-  state=next;render();status(message);
+function anyDialogOpen(){return confirmed!==null||['confirm','recordDialog','loanDialog'].some(id=>$(id).open);}
+function readLatest(){
+  try{
+    const raw=localStorage.getItem(storageKey);
+    if(raw===expectedRaw&&!stale)return false;
+    expectedRaw=raw;
+    state=decodeState(raw);fault=false;stale=false;route();
+    status('Records refreshed from another tab.');return true;
+  }catch(error){
+    state={version,students:[],books:[]};fault=true;stale=false;route();
+    status('Saved demo records could not be read. They have not been overwritten.',true);return true;
+  }
 }
-function guard(action){try{action();}catch(error){status(error.message,true);}}
+function markConflict(){
+  stale=true;
+  if($('recordDialog').open)text($('error'),conflictMessage);
+  if($('loanDialog').open)text($('loanError'),conflictMessage);
+  if($('confirm').open)text($('confirmMessage'),conflictMessage+' No action has been taken.');
+}
+function refreshWhenIdle(){
+  if(saving||anyDialogOpen())return;
+  if(stale)readLatest();
+}
+function detectExternalChange(){
+  try{
+    if(localStorage.getItem(storageKey)===expectedRaw)return;
+    if(saving||anyDialogOpen()){markConflict();return;}
+    readLatest();
+  }catch(error){status('Browser storage is unavailable. No records were changed.',true);}
+}
+window.addEventListener('storage',event=>{
+  if(event.storageArea===localStorage&&(event.key===storageKey||event.key===null))detectExternalChange();
+});
+window.addEventListener('focus',detectExternalChange);
+async function update(next,message,allowFault=false,observedRevision=expectedRaw) {
+  if(fault&&!allowFault)throw Error('Reset demo data first.');
+  if(stale||observedRevision!==expectedRaw)throw new StorageConflict();
+  if(saving)throw Error('A save is already in progress. Please wait.');
+  // No uncoordinated fallback: older clients remain readable, not unsafe writers.
+  if(!navigator.locks?.request)throw Error('Safe saving requires a browser with Web Locks support. Use a current browser; no records were changed.');
+  const revision=observedRevision;
+  saving=true;
+  try{
+    expectedRaw=await navigator.locks.request(lockName,{mode:'exclusive'},()=>persistIfUnchanged(localStorage,next,revision));
+    state=next;fault=false;stale=false;
+    try{route();status(message);}catch(error){status('Changes saved. Reload the page to refresh the workspace.',true);}
+  }catch(error){
+    if(error instanceof StorageConflict){markConflict();throw error;}
+    throw Error('Browser storage is unavailable. No changes were saved.');
+  }finally{
+    saving=false;
+    // A competing writer may have committed immediately after the lock released.
+    detectExternalChange();
+  }
+}
+async function guard(action){try{await action();}catch(error){refreshWhenIdle();status(error.message,true);}}
 function confirmAction(title,message,label,action,danger=true) {
+  if(saving||confirmed!==null)return;
   text($('confirmTitle'),title);text($('confirmMessage'),message);text($('confirmAction'),label);
   $('confirmAction').className=danger?'danger':'primary';
-  confirmed=action;$('confirm').returnValue='cancel';$('confirm').showModal();
+  confirmed={action,revision:expectedRaw};$('confirm').returnValue='cancel';$('confirm').showModal();
 }
-$('confirm').addEventListener('close',()=>{
-  const action=confirmed;confirmed=null;
-  if($('confirm').returnValue==='yes'&&action)guard(action);
+$('confirm').addEventListener('close',async()=>{
+  // Closing a native dialog queues this handler. Keep the observed snapshot
+  // pending even after .open becomes false, so storage events cannot rebase
+  // an already-confirmed action onto a newer version.
+  const pending=confirmed;
+  if(!pending)return;
+  let failure='';
+  try{
+    if($('confirm').returnValue==='yes'){
+      if(stale||expectedRaw!==pending.revision)throw new StorageConflict();
+      await pending.action(pending.revision);
+    }
+  }catch(error){failure=error.message;}
+  finally{
+    confirmed=null;
+    refreshWhenIdle();
+    if(failure)status(failure,true);
+  }
 });
+for(const id of ['recordDialog','loanDialog']){
+  $(id).addEventListener('close',refreshWhenIdle);
+  $(id).addEventListener('cancel',event=>{if(saving)event.preventDefault();});
+}
 function returnAction(book) {
   confirmAction('Return book','Return “'+book.title+'”'+(book.loan?.legacy?'':' from '+borrowerName(state,book))+' to the available catalog?','Return book',
-    ()=>update(returnBook(state,book.id),'Book returned: '+book.title+'.'),false);
+    revision=>update(returnBook(state,book.id),'Book returned: '+book.title+'.',false,revision),false);
 }
 function deleteAction(kind,item) {
   confirmAction('Delete record','Delete “'+(item.name||item.title)+'”? This removes the local record.','Delete record',
-    ()=>update(remove(state,kind,item.id),'Record deleted.'));
+    revision=>update(remove(state,kind,item.id),'Record deleted.',false,revision));
 }
 function option(select,value,label) {const el=node('option','',label);el.value=String(value);select.append(el);return el;}
 function options(select,items,defaultValue='all') {
@@ -235,7 +307,7 @@ function suggestedId(kind) {
   for(let n=1;n<=state[kind].length+1;n++){const id=kind==='students'?'s'+n:n;if(!used.has(id))return String(id);}
 }
 function openRecord(kind,item=null){
-  if(fault)return;
+  if(fault||saving)return;
   editKind=kind;editId=item?.id??null;
   text($('formTitle'),(item?'Edit ':'Add ')+(kind==='students'?'student':'book'));
   text($('formDescription'),kind==='students'?'Use a unique student ID and section roll number.':'Use a unique catalog ID for each book.');
@@ -258,15 +330,19 @@ function openRecord(kind,item=null){
   $('recordDialog').showModal();
   const first=$('fields').querySelector('input:not([readonly])');if(first)first.focus();
 }
-$('recordForm').addEventListener('submit',event=>{
+$('recordForm').addEventListener('submit',async event=>{
   event.preventDefault();
+  if(saving)return;
+  $('saveRecord').disabled=true;
   try {
+    if(stale)throw new StorageConflict();
     const raw=Object.fromEntries(new FormData(event.currentTarget));
-    update(upsert(state,editKind,raw,editId),(editKind==='students'?'Student':'Book')+' saved.');
+    await update(upsert(state,editKind,raw,editId),(editKind==='students'?'Student':'Book')+' saved.');
     $('recordDialog').close();
   }catch(error){text($('error'),error.message);}
+  finally{$('saveRecord').disabled=false;}
 });
-for(const id of ['cancel','cancelIcon'])$(id).addEventListener('click',()=>$('recordDialog').close());
+for(const id of ['cancel','cancelIcon'])$(id).addEventListener('click',()=>{if(!saving)$('recordDialog').close();});
 function refreshLoanChoices(){
   const bookQuery=$('loanBookQuery').value.trim(),studentQuery=$('loanStudentQuery').value.trim();
   const books=search(state,'books',bookQuery).filter(b=>!b.loan).sort((a,b)=>a.title.localeCompare(b.title));
@@ -279,7 +355,7 @@ function refreshLoanChoices(){
 }
 for(const id of ['loanBookQuery','loanStudentQuery'])$(id).addEventListener('input',refreshLoanChoices);
 function openLoan(id=null) {
-  if(fault)return;
+  if(fault||saving)return;
   $('loanBookQuery').value='';$('loanStudentQuery').value='';
   $('loanBook').value='';$('loanStudent').value='';
   refreshLoanChoices();
@@ -297,15 +373,19 @@ for(const b of document.querySelectorAll('[data-loan-days]'))b.addEventListener(
   $('loanDueDate').value=offsetDay(localDay(),Number(b.dataset.loanDays));syncLoanPresets();
 });
 $('loanDueDate').addEventListener('input',syncLoanPresets);
-$('loanForm').addEventListener('submit',event=>{
+$('loanForm').addEventListener('submit',async event=>{
   event.preventDefault();
+  if(saving)return;
+  $('saveLoan').disabled=true;
   try{
+    if(stale)throw new StorageConflict();
     const id=Number($('loanBook').value),book=state.books.find(b=>b.id===id);
-    update(issueBook(state,id,$('loanStudent').value,$('loanDueDate').value,localDay()),'Book issued: '+book.title+'.');
+    await update(issueBook(state,id,$('loanStudent').value,$('loanDueDate').value,localDay()),'Book issued: '+book.title+'.');
     $('loanDialog').close();
   }catch(error){text($('loanError'),error.message);}
+  finally{if($('loanDialog').open)refreshLoanChoices();}
 });
-for(const id of ['cancelLoan','closeLoan'])$(id).addEventListener('click',()=>$('loanDialog').close());
+for(const id of ['cancelLoan','closeLoan'])$(id).addEventListener('click',()=>{if(!saving)$('loanDialog').close();});
 for(const id of ['studentSearch','sectionFilter','studentLoanFilter'])$(id).addEventListener(id==='studentSearch'?'input':'change',()=>{pages.student=1;renderStudents();});
 for(const id of ['bookSearch','bookStatusFilter','borrowerFilter'])$(id).addEventListener(id==='bookSearch'?'input':'change',()=>{pages.book=1;renderLibrary();});
 $('clearStudents').addEventListener('click',clearStudents);$('clearBooks').addEventListener('click',clearBooks);
@@ -317,10 +397,9 @@ $('exportLoans').addEventListener('click',()=>guard(()=>{
   try{link.click();status('Exported '+exportLoans.length+' fictional '+(exportLoans.length===1?'loan':'loans')+'.');}
   finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 }));
-$('reset').addEventListener('click',()=>confirmAction('Reset demo data','Replace your local demo records and loans with the fictional sample records?','Reset demo data',()=>{
-  const next=sampleState();
-  try{persist(localStorage,next);}catch(error){throw Error('Browser storage is unavailable. No records were replaced.');}
-  state=next;fault=false;clearStudents();clearBooks();route();status('Sample records restored.');
+$('reset').addEventListener('click',()=>confirmAction('Reset demo data','Replace your local demo records and loans with the fictional sample records?','Reset demo data',async revision=>{
+  await update(sampleState(),'Sample records restored.',true,revision);
+  clearStudents();clearBooks();route();
 }));
 function refreshDate(){const day=localDay();if(day!==today){today=day;render();}}
 window.addEventListener('focus',refreshDate);setInterval(refreshDate,60000);
